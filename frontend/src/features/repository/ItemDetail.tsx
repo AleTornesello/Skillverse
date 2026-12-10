@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import { useItem, type ItemKind } from '../../api/catalog'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
+import { StaleNotice } from '../../components/StaleNotice'
 import { categoryLabel, KIND_LABELS, TOOL_LABELS } from '../../lib/catalog'
 
 // The Markdown renderer is large, so it is loaded only when a definition is shown.
@@ -31,6 +32,7 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
             <h2 id="item-detail-title">{item.name}</h2>
             {item.description && <p className="item-detail__description">{item.description}</p>}
             <ModelBadges {...item} />
+            <StaleNotice lastActivityAt={item.last_activity_at} variant="banner" />
             {variants.length > 1 ? (
               <div className="item-detail__sources">
                 <p className="item-detail__sources-title">

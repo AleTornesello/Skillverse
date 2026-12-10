@@ -101,6 +101,32 @@ async def test_item_repository_round_trip(db: AsyncDatabase[MongoDocument]) -> N
     assert full.body == "body"
 
 
+async def test_find_spreads_items_across_repositories(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.SKILL)
+    for name in ["a", "b", "c", "d"]:
+        await repo.upsert(doc(name, "qa", age=ord(name)))
+    await repo.upsert(doc("z", "qa").model_copy(update={"repo_full_name": "other/repo"}))
+
+    items, total = await repo.find(
+        ItemFilter(category="qa"), sort=ItemSort.NAME, skip=0, limit=10, per_repo=2
+    )
+    assert [i.name for i in items] == ["a", "b", "z", "c", "d"]
+    assert total == 5
+
+    page_two, _ = await repo.find(
+        ItemFilter(category="qa"), sort=ItemSort.NAME, skip=2, limit=2, per_repo=2
+    )
+    assert [i.name for i in page_two] == ["z", "c"]
+
+    recent, _ = await repo.find(ItemFilter(), sort=ItemSort.RECENT, skip=0, limit=2, per_repo=1)
+    assert [i.name for i in recent] == ["z", "a"]
+
+    searched, _ = await repo.find(
+        ItemFilter(q="testing"), sort=ItemSort.RELEVANCE, skip=0, limit=2, per_repo=1
+    )
+    assert {i.repo_full_name for i in searched} == {"acme/tools", "other/repo"}
+
+
 async def test_category_counts_and_stale_removal(db: AsyncDatabase[MongoDocument]) -> None:
     repo = ItemRepository(db, ItemKind.SKILL)
     await repo.upsert(doc("a", "qa"))

@@ -41,7 +41,13 @@ class FakeItemRepository:
         return CatalogItemRead.model_validate({**data, "id": item_id, "kind": self.kind})
 
     async def find(
-        self, item_filter: ItemFilter, *, sort: ItemSort, skip: int, limit: int
+        self,
+        item_filter: ItemFilter,
+        *,
+        sort: ItemSort,
+        skip: int,
+        limit: int,
+        per_repo: int | None = None,
     ) -> tuple[list[CatalogItemSummary], int]:
         def matches(doc: CatalogItemDocument) -> bool:
             f = item_filter
@@ -60,6 +66,14 @@ class FakeItemRepository:
             ids.sort(key=lambda i: self.documents[i].indexed_at, reverse=True)
         else:
             ids.sort(key=lambda i: self.documents[i].name)
+        if per_repo is not None:
+            seen: dict[str, int] = {}
+            rounds: dict[str, int] = {}
+            for i in ids:
+                repo = self.documents[i].repo_full_name
+                rounds[i] = seen.get(repo, 0) // per_repo
+                seen[repo] = seen.get(repo, 0) + 1
+            ids.sort(key=lambda i: rounds[i])  # stable: keeps the sort order within a round
         page = [CatalogItemSummary.model_validate(self._read(i).model_dump()) for i in ids]
         return page[skip : skip + limit], len(ids)
 

@@ -73,6 +73,20 @@ def _parse_object_id(value: str) -> ObjectId | None:
         return None
 
 
+def _sort_spec(sort: ItemSort, *, relevance: bool) -> list[tuple[str, int]]:
+    """Sort keys of a listing; `_id` last keeps pages stable when the other keys tie.
+
+    For relevance, `score` must hold the text score (projected or added by the query).
+    """
+    if relevance:
+        return [("score", DESCENDING), ("_id", ASCENDING)]
+    if sort is ItemSort.CATEGORY:
+        return [("category", ASCENDING), ("name", ASCENDING), ("_id", ASCENDING)]
+    if sort is ItemSort.RECENT:
+        return [("indexed_at", DESCENDING), ("_id", ASCENDING)]
+    return [("name", ASCENDING), ("_id", ASCENDING)]
+
+
 def _with_id(document: MongoDocument, kind: ItemKind) -> dict[str, Any]:
     return {**document, "id": str(document["_id"]), "kind": kind.value}
 
@@ -83,26 +97,71 @@ class ItemRepository:
         self._collection = db[_COLLECTION_BY_KIND[kind]]
 
     async def find(
-        self, item_filter: ItemFilter, *, sort: ItemSort, skip: int, limit: int
+        self,
+        item_filter: ItemFilter,
+        *,
+        sort: ItemSort,
+        skip: int,
+        limit: int,
+        per_repo: int | None = None,
     ) -> tuple[list[CatalogItemSummary], int]:
-        query = item_filter.to_query()
-        projection: MongoDocument = dict(_SUMMARY_PROJECTION)
-        sort_spec: list[tuple[str, Any]]
-        if sort is ItemSort.RELEVANCE and item_filter.q:
-            projection["score"] = {"$meta": "textScore"}
-            sort_spec = [("score", {"$meta": "textScore"}), ("_id", ASCENDING)]
-        elif sort is ItemSort.CATEGORY:
-            sort_spec = [("category", ASCENDING), ("name", ASCENDING), ("_id", ASCENDING)]
-        elif sort is ItemSort.RECENT:
-            sort_spec = [("indexed_at", DESCENDING), ("_id", ASCENDING)]
-        else:
-            sort_spec = [("name", ASCENDING), ("_id", ASCENDING)]
+        """One page of items; with `per_repo`, results are spread across repositories.
 
-        cursor = self._collection.find(query, projection).sort(sort_spec).skip(skip).limit(limit)
-        documents = await cursor.to_list()
+        Spreading lists items in rounds: each round holds at most `per_repo` items of every
+        repository, in the requested order, so one large repository cannot fill a whole page.
+        """
+        query = item_filter.to_query()
+        relevance = sort is ItemSort.RELEVANCE and bool(item_filter.q)
+        sort_spec = _sort_spec(sort, relevance=relevance)
+        if per_repo is None:
+            projection: MongoDocument = dict(_SUMMARY_PROJECTION)
+            find_sort: list[tuple[str, Any]] = list(sort_spec)
+            if relevance:
+                projection["score"] = {"$meta": "textScore"}
+                find_sort[0] = ("score", {"$meta": "textScore"})
+            cursor = self._collection.find(query, projection).sort(find_sort).skip(skip)
+            documents = await cursor.limit(limit).to_list()
+        else:
+            documents = await self._find_spread(query, sort_spec, relevance, skip, limit, per_repo)
         total = await self._collection.count_documents(query)
         items = [CatalogItemSummary.model_validate(_with_id(doc, self._kind)) for doc in documents]
         return items, total
+
+    async def _find_spread(
+        self,
+        query: MongoDocument,
+        sort_spec: list[tuple[str, int]],
+        relevance: bool,
+        skip: int,
+        limit: int,
+        per_repo: int,
+    ) -> list[MongoDocument]:
+        order = dict(sort_spec)
+        pipeline: list[MongoDocument] = [{"$match": query}]
+        if relevance:
+            pipeline.append({"$addFields": {"score": {"$meta": "textScore"}}})
+        pipeline += [
+            {
+                "$setWindowFields": {
+                    "partitionBy": "$repo_full_name",
+                    "sortBy": order,
+                    "output": {"repo_rank": {"$documentNumber": {}}},
+                }
+            },
+            {
+                "$addFields": {
+                    "repo_round": {
+                        "$floor": {"$divide": [{"$subtract": ["$repo_rank", 1]}, per_repo]}
+                    }
+                }
+            },
+            {"$sort": {"repo_round": ASCENDING, **order}},
+            {"$skip": skip},
+            {"$limit": limit},
+            {"$project": {**_SUMMARY_PROJECTION, "repo_rank": 0, "repo_round": 0}},
+        ]
+        cursor = await self._collection.aggregate(pipeline)
+        return await cursor.to_list()
 
     async def get(self, item_id: str) -> CatalogItemRead | None:
         object_id = _parse_object_id(item_id)

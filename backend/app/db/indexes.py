@@ -26,6 +26,15 @@ def _item_indexes() -> list[IndexModel]:
         IndexModel(
             [("is_primary", ASCENDING), ("category", ASCENDING), ("indexed_at", DESCENDING)]
         ),
+        # Browse by category spread across repositories (`per_repo`): ranks items per repo.
+        IndexModel(
+            [
+                ("is_primary", ASCENDING),
+                ("category", ASCENDING),
+                ("repo_full_name", ASCENDING),
+                ("name", ASCENDING),
+            ]
+        ),
         IndexModel(
             [
                 ("is_primary", ASCENDING),

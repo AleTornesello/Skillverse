@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  activeFilterCount,
+  effectiveSort,
+  filtersQuery,
+  filtersToParams,
+  parseFilters,
+  toQueryFilters,
+  updatedRange,
+} from './filters'
+
+const NOW = new Date('2026-12-10T22:30:00Z')
+
+describe('filters', () => {
+  it('reads known values from the URL and drops the rest', () => {
+    const filters = parseFilters(
+      new URLSearchParams('q=+react+&model=claude&repo=acme/tools&updated=year&sort=updated'),
+    )
+    expect(filters).toEqual({
+      q: 'react',
+      model: 'claude',
+      repo: 'acme/tools',
+      updated: 'year',
+      sort: 'updated',
+    })
+
+    const junk = parseFilters(new URLSearchParams('model=nope&repo=a b&updated=soon&sort=x&q='))
+    expect(junk).toEqual({
+      q: undefined,
+      model: undefined,
+      repo: undefined,
+      updated: undefined,
+      sort: undefined,
+    })
+  })
+
+  it('writes filters back without empty values, resetting to the first page', () => {
+    expect(filtersToParams({ q: 'lint', model: 'gpt' }).toString()).toBe('q=lint&model=gpt')
+    expect(filtersToParams({ repo: 'acme' }, 3).toString()).toBe('repo=acme&page=3')
+    expect(filtersQuery({})).toBe('')
+    expect(filtersQuery({ updated: 'month' })).toBe('?updated=month')
+  })
+
+  it('counts advanced filters but not the search text or the sort', () => {
+    expect(activeFilterCount({ q: 'x', sort: 'name' })).toBe(0)
+    expect(activeFilterCount({ model: 'claude', repo: 'acme', updated: 'outdated' })).toBe(3)
+  })
+
+  it('sorts by best match only while searching', () => {
+    expect(effectiveSort({})).toBe('name')
+    expect(effectiveSort({ q: 'x' })).toBe('relevance')
+    expect(effectiveSort({ sort: 'relevance' })).toBe('name')
+    expect(effectiveSort({ q: 'x', sort: 'updated' })).toBe('updated')
+  })
+
+  it('turns "last updated" choices into date bounds from the start of the day', () => {
+    expect(updatedRange(undefined, NOW)).toEqual({})
+    expect(updatedRange('month', NOW)).toEqual({ updatedAfter: '2026-11-10T00:00:00.000Z' })
+    expect(updatedRange('current', NOW)).toEqual({ updatedAfter: '2026-07-10T00:00:00.000Z' })
+    expect(updatedRange('outdated', NOW)).toEqual({ updatedBefore: '2026-07-10T00:00:00.000Z' })
+  })
+
+  it('maps URL filters to API filters', () => {
+    expect(toQueryFilters({ q: 'x', model: 'claude', repo: 'acme', updated: 'year' }, NOW)).toEqual(
+      {
+        q: 'x',
+        modelFamily: 'claude',
+        repository: 'acme',
+        updatedAfter: '2025-12-10T00:00:00.000Z',
+      },
+    )
+  })
+})

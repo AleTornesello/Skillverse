@@ -15,6 +15,7 @@ from app.integrations.github.client import (
 )
 from app.integrations.github.models import GitHubRepository
 from app.integrations.github.parsers import detect_candidate, parse_definition
+from app.integrations.github.query import QueryMatcher
 from app.models.catalog import CatalogItemDocument, ItemKind, RepositoryDocument
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
@@ -67,6 +68,8 @@ class IndexerService:
         self._jobs = jobs
         self._options = options
         self._clock = clock
+        # Only files matching the queries' path qualifiers are indexed, not the whole repository.
+        self._matcher = QueryMatcher(options.queries)
 
     async def run(self, *, force: bool = False) -> IndexJobStatus:
         """Run one scan: search GitHub, then (re)index every repository found."""
@@ -115,6 +118,7 @@ class IndexerService:
         except GitHubError as exc:
             status, error = IndexJobStatus.FAILED, str(exc)
             logger.error("scan failed", extra={"error": error})
+        stats.items_removed += await self.prune_unmatched()
         if status is IndexJobStatus.SUCCEEDED and stats.repositories_failed:
             status = IndexJobStatus.PARTIAL
 
@@ -123,6 +127,31 @@ class IndexerService:
         )
         logger.info("scan finished", extra={"status": status.value, **stats.model_dump()})
         return status
+
+    async def prune_unmatched(self) -> int:
+        """Delete items whose path no longer matches the queries (e.g. after they changed),
+        then refresh the counts of the repositories involved and drop the empty ones."""
+        removed = 0
+        touched: set[str] = set()
+        for repository in self._items.values():
+            stale = [
+                (item_id, repo)
+                for item_id, repo, path in await repository.list_paths()
+                if not self._matcher.matches(path)
+            ]
+            if stale:
+                removed += await repository.delete_many([item_id for item_id, _ in stale])
+                touched.update(repo for _, repo in stale)
+        for full_name in sorted(touched):
+            await self._repositories.update_counts(
+                full_name,
+                skills=await self._items[ItemKind.SKILL].count_for_repository(full_name),
+                agents=await self._items[ItemKind.AGENT].count_for_repository(full_name),
+            )
+        if touched:
+            await self._repositories.delete_empty()
+            logger.info("pruned items outside the scan queries", extra={"removed": removed})
+        return removed
 
     def _budget_exhausted(self, started_at: datetime) -> bool:
         budget = self._options.time_budget_seconds
@@ -160,7 +189,8 @@ class IndexerService:
         full_name = repo.full_name
         branch = await self._github.get_branch(full_name, repo.default_branch)
         commit_sha = branch.commit.sha
-        if not force and await self._repositories.get_commit_sha(full_name) == commit_sha:
+        state = await self._repositories.get_index_state(full_name)
+        if not force and state == (commit_sha, self._options.queries):
             return RepositoryResult(unchanged=True)
 
         tree = await self._github.get_tree(full_name, commit_sha)
@@ -173,7 +203,7 @@ class IndexerService:
             if entry.type != "blob":
                 continue
             candidate = detect_candidate(entry.path)
-            if candidate is None:
+            if candidate is None or not self._matcher.matches(entry.path):
                 continue
             if entry.size is not None and entry.size > self._options.max_file_bytes:
                 logger.info(
@@ -205,7 +235,9 @@ class IndexerService:
             removed += await repository.delete_stale(full_name, commit_sha)
             counts[kind] = await repository.count_for_repository(full_name)
 
-        await self._repositories.upsert(self._repository_document(repo, commit_sha, counts, now))
+        document = self._repository_document(repo, commit_sha, counts, now)
+        document.scan_queries = list(self._options.queries)
+        await self._repositories.upsert(document)
         return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
 
     @staticmethod

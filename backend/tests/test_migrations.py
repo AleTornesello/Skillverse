@@ -155,3 +155,26 @@ async def test_startup_keeps_serving_when_a_migration_fails(
     await app.main._apply_migrations(DB)
 
     assert "migrations failed" in caplog.text
+
+
+def test_copilot_migration_matches_only_github_folders() -> None:
+    import re
+
+    from app.services.migrations import MIGRATIONS_DIR, discover_migrations
+
+    names = [m.name for m in discover_migrations(MIGRATIONS_DIR)]
+    assert "0002_mark_github_items_as_copilot" in names
+
+    import importlib.util
+
+    path = MIGRATIONS_DIR / "0002_mark_github_items_as_copilot.py"
+    spec = importlib.util.spec_from_file_location("m0002", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    pattern = re.compile(module.GITHUB_PATH_PATTERN)
+
+    assert pattern.search(".github/agents/planner.agent.md")
+    assert pattern.search("plugins/x/.github/skills/a/SKILL.md")
+    assert not pattern.search(".claude/agents/github.md")
+    assert not pattern.search("my.github/agents/a.md")

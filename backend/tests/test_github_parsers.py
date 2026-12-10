@@ -33,6 +33,7 @@ def test_detect_candidate(path: str, expected: Candidate | None) -> None:
 def test_detect_tool_ignores_file_name() -> None:
     assert detect_tool(".codex") == Tool.UNKNOWN
     assert detect_tool("x/.gemini/agents/a.md") == Tool.GEMINI_CLI
+    assert detect_tool(".qoder/agents/reviewer.md") == Tool.QODER
 
 
 @pytest.mark.parametrize(
@@ -51,6 +52,7 @@ def test_detect_tool_ignores_file_name() -> None:
         (None, Tool.GITHUB_COPILOT, ItemKind.SKILL, ModelFamily.COPILOT),
         (None, Tool.CURSOR, ItemKind.SKILL, ModelFamily.CURSOR),
         ("anthropic/claude-sonnet-4", Tool.OPENCODE, ItemKind.AGENT, ModelFamily.OPENCODE),
+        ("qwen3-coder", Tool.QODER, ItemKind.AGENT, ModelFamily.QODER),
         ("claude-4-sonnet", Tool.CURSOR, ItemKind.AGENT, ModelFamily.CURSOR),
         ("something-else", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.UNKNOWN),
     ],

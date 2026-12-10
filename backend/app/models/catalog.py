@@ -20,6 +20,7 @@ class Tool(StrEnum):
     GITHUB_COPILOT = "github-copilot"
     CURSOR = "cursor"
     OPENCODE = "opencode"
+    QODER = "qoder"
     WINDSURF = "windsurf"
     UNKNOWN = "unknown"
 
@@ -35,11 +36,12 @@ class ModelFamily(StrEnum):
     LLAMA = "llama"
     MISTRAL = "mistral"
     GROK = "grok"
-    # Everything under `.github/`, `.cursor/` or `.opencode/` is written for that tool
-    # (GitHub Copilot, Cursor, opencode), whatever model it names.
+    # Everything under `.github/`, `.cursor/`, `.opencode/` or `.qoder/` is written for that
+    # tool (GitHub Copilot, Cursor, opencode, Qoder), whatever model it names.
     COPILOT = "copilot"
     CURSOR = "cursor"
     OPENCODE = "opencode"
+    QODER = "qoder"
     UNKNOWN = "unknown"
 
 

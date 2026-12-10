@@ -32,6 +32,7 @@ _TOOL_DIRECTORIES: dict[str, Tool] = {
     ".github": Tool.GITHUB_COPILOT,
     ".cursor": Tool.CURSOR,
     ".opencode": Tool.OPENCODE,
+    ".qoder": Tool.QODER,
     ".windsurf": Tool.WINDSURF,
 }
 
@@ -47,6 +48,7 @@ _TOOL_OWNED_FAMILY: dict[Tool, ModelFamily] = {
     Tool.GITHUB_COPILOT: ModelFamily.COPILOT,
     Tool.CURSOR: ModelFamily.CURSOR,
     Tool.OPENCODE: ModelFamily.OPENCODE,
+    Tool.QODER: ModelFamily.QODER,
 }
 
 # Substrings of a `model:` value -> family. Claude Code aliases (sonnet, opus, haiku) included.

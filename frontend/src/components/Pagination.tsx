@@ -12,6 +12,7 @@ export function Pagination({ page, pageSize, total, onChange }: Readonly<Paginat
     <nav className="pagination" aria-label="Pagination">
       <button
         type="button"
+        className="btn"
         onClick={() => {
           onChange(page - 1)
         }}
@@ -19,11 +20,12 @@ export function Pagination({ page, pageSize, total, onChange }: Readonly<Paginat
       >
         Previous
       </button>
-      <span>
+      <span className="pagination__status">
         Page {page} of {pages}
       </span>
       <button
         type="button"
+        className="btn"
         onClick={() => {
           onChange(page + 1)
         }}

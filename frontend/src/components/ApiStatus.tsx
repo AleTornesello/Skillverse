@@ -18,7 +18,7 @@ export function ApiStatus() {
 
   return (
     <p className="api-status" data-state={state} role="status">
-      <span className="api-status__dot" aria-hidden="true" />
+      <span className="status-dot" data-state={state} aria-hidden="true" />
       {label}
     </p>
   )

@@ -22,9 +22,9 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
       loadingLabel={`Loading ${KIND_LABELS[kind].singular.toLowerCase()}…`}
     >
       {item && (
-        <article className="item-detail" aria-labelledby="item-detail-title">
+        <article className="item-detail surface" aria-labelledby="item-detail-title">
           <header className="item-detail__header">
-            <p className="item-detail__eyebrow">
+            <p className="eyebrow">
               {KIND_LABELS[kind].singular} · {categoryLabel(item.category)}
             </p>
             <h2 id="item-detail-title">{item.name}</h2>

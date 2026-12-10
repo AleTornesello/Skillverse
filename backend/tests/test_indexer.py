@@ -323,7 +323,7 @@ async def test_identical_copies_in_tool_folders_are_listed_once(world: World) ->
     assert total == 2
     pdf = next(item for item in page if item.path == ".claude/skills/pdf/SKILL.md")
     assert [v.tool for v in pdf.variants] == [Tool.CLAUDE_CODE, Tool.CURSOR, Tool.OPENCODE]
-    assert pdf.model_families == [ModelFamily.CLAUDE, ModelFamily.CURSOR]
+    assert pdf.model_families == [ModelFamily.CLAUDE, ModelFamily.CURSOR, ModelFamily.OPENCODE]
     assert world.repositories.documents["acme/tools"].skills_count == 2
 
 

@@ -46,6 +46,7 @@ _TOOL_MODEL_FAMILY: dict[Tool, ModelFamily] = {
 _TOOL_OWNED_FAMILY: dict[Tool, ModelFamily] = {
     Tool.GITHUB_COPILOT: ModelFamily.COPILOT,
     Tool.CURSOR: ModelFamily.CURSOR,
+    Tool.OPENCODE: ModelFamily.OPENCODE,
 }
 
 # Substrings of a `model:` value -> family. Claude Code aliases (sonnet, opus, haiku) included.
@@ -91,8 +92,8 @@ def detect_tool(path: str) -> Tool:
 
 
 def detect_model_family(model: str | None, tool: Tool, kind: ItemKind) -> ModelFamily:
-    # Copilot and Cursor pick the model themselves, so their items belong to the tool even when
-    # they name a model.
+    # Copilot, Cursor and opencode pick the model themselves, so their items belong to the tool
+    # even when they name a model.
     tool_owned = _TOOL_OWNED_FAMILY.get(tool)
     if tool_owned is not None:
         return tool_owned

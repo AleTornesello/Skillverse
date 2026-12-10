@@ -2,6 +2,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 
 import { useCategories } from '../api/catalog'
 import { BrowseHeader } from '../components/BrowseHeader'
+import { CategoryIcon } from '../components/CategoryIcon'
 import { QueryState } from '../components/QueryState'
 import { KIND_LABELS, kindFromPath, parseModelFamily, PATH_BY_KIND } from '../lib/catalog'
 
@@ -41,9 +42,12 @@ export function CategoriesPage() {
                 className="category-tile surface surface--interactive"
                 to={`/${PATH_BY_KIND[kind]}/categories/${encodeURIComponent(category.slug)}${modelQuery}`}
               >
-                <span className="category-tile__name">{category.name}</span>
-                <span className="category-tile__count">
-                  {category.count} {category.count === 1 ? labels.singular : labels.plural}
+                <CategoryIcon slug={category.slug} />
+                <span className="category-tile__text">
+                  <span className="category-tile__name">{category.name}</span>
+                  <span className="category-tile__count">
+                    {category.count} {category.count === 1 ? labels.singular : labels.plural}
+                  </span>
                 </span>
               </Link>
             </li>

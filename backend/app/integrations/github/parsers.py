@@ -12,7 +12,8 @@ from typing import Any
 
 import yaml
 
-from app.models.catalog import UNCATEGORIZED, CatalogItemFields, ItemKind, ModelFamily, Tool
+from app.models.catalog import CatalogItemFields, ItemKind, ModelFamily, Tool
+from app.services.categories import categorize
 
 _MAX_NAME = 200
 _MAX_DESCRIPTION = 2_000
@@ -178,16 +179,18 @@ def parse_definition(path: str, text: str, candidate: Candidate) -> CatalogItemF
         return None
 
     model = _as_text(frontmatter.get("model"), _MAX_NAME)
-    category = slugify(_as_text(frontmatter.get("category"), _MAX_NAME) or "") or UNCATEGORIZED
     flat_frontmatter = {
         key[:_MAX_NAME]: _flatten(value)[:_MAX_FRONTMATTER_VALUE]
         for key, value in list(frontmatter.items())[:_MAX_FRONTMATTER_KEYS]
         if value is not None
     }
+    name = name or _default_name(path, candidate.kind)
     return CatalogItemFields(
-        name=name or _default_name(path, candidate.kind),
+        name=name,
         description=description or "",
-        category=category,
+        # From the name alone, so every item lands in the same fixed set of categories whatever
+        # its frontmatter says (a `category:` key is kept in `frontmatter` only).
+        category=categorize(name),
         tags=_tags(frontmatter.get("tags")),
         tool=candidate.tool,
         model_family=detect_model_family(model, candidate.tool),

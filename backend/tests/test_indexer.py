@@ -116,7 +116,7 @@ async def test_scan_indexes_skills_and_agents(world: World) -> None:
     assert status is IndexJobStatus.SUCCEEDED
     [agent] = world.items[ItemKind.AGENT].documents.values()
     assert agent.name == "bug-hunter"
-    assert agent.category == "qa"
+    assert agent.category == "debugging"
     assert agent.tool == Tool.CLAUDE_CODE
     assert agent.model_family == ModelFamily.CLAUDE
     assert agent.commit_sha == "sha1"

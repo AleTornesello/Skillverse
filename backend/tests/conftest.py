@@ -12,7 +12,9 @@ from app.main import create_app
 @pytest.fixture
 def settings() -> Settings:
     # Never point tests at a dev or prod database.
-    return Settings(mongodb_db_name="skillverse_test", web_dist_dir=None, github_token=None)
+    return Settings(
+        mongodb_db_name="skillverse_test", web_dist_dir=None, github_token=None, cron_secret=None
+    )
 
 
 @pytest.fixture(autouse=True)

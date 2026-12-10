@@ -13,3 +13,19 @@ class DomainError(Exception):
 
 class NotFoundError(DomainError):
     code = "not_found"
+
+
+class ScanNotConfiguredError(DomainError):
+    """The GitHub scan cannot run because a required setting (e.g. `GITHUB_TOKEN`) is missing."""
+
+    code = "scan_not_configured"
+
+
+class ScanFailedError(DomainError):
+    """The GitHub scan ran but failed (e.g. code search rejected the query)."""
+
+    code = "scan_failed"
+
+
+class UnauthorizedError(DomainError):
+    code = "unauthorized"

@@ -38,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         lifespan=lifespan,
     )
+    app.state.settings = settings
     register_exception_handlers(app)
     app.include_router(api_router)
 

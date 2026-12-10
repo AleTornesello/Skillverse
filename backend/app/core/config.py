@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # serve the web app; in development the Vite dev server serves it instead.
     web_dist_dir: Path | None = None
 
+    # Shared secret for `POST /api/v1/index-jobs` (sent by Vercel schedules as a bearer token).
+    # When unset, scans cannot be started over HTTP.
+    cron_secret: SecretStr | None = None
+
     # GitHub scanner. A token is required: the code search API rejects anonymous calls.
     github_token: SecretStr | None = None
     github_api_url: str = "https://api.github.com"
@@ -34,6 +38,9 @@ class Settings(BaseSettings):
     github_max_file_bytes: int = 256 * 1024
     # Longest wait, in seconds, the scanner accepts when GitHub asks it to back off.
     github_max_backoff_seconds: float = 120.0
+    # Seconds after which a scan stops starting new repositories and ends as partial. Set it
+    # below the host's time limit when the scan runs in a serverless function. Unset: no limit.
+    github_scan_time_budget_seconds: float | None = None
 
     @field_validator("github_scan_queries", mode="before")
     @classmethod

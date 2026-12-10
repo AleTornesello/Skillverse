@@ -1,0 +1,48 @@
+"""Runs one GitHub scan against a database: wires the GitHub client, repositories and indexer.
+
+Shared by the command-line worker (`app.scan`) and the scheduled scan endpoint
+(`app.api.internal`), so both run exactly the same job.
+"""
+
+from pymongo.asynchronous.database import AsyncDatabase
+
+from app.core.config import Settings
+from app.core.errors import ScanNotConfiguredError
+from app.db.client import MongoDocument
+from app.integrations.github.client import GitHubClient
+from app.models.catalog import ItemKind
+from app.models.index_job import IndexJobStatus
+from app.repositories.index_jobs import IndexJobRepository
+from app.repositories.items import ItemRepository
+from app.repositories.source_repositories import SourceRepositoryRepository
+from app.services.indexer import IndexerOptions, IndexerService
+
+
+async def run_scan(
+    db: AsyncDatabase[MongoDocument], settings: Settings, *, force: bool
+) -> IndexJobStatus:
+    if settings.github_token is None or not settings.github_token.get_secret_value():
+        raise ScanNotConfiguredError(
+            "GITHUB_TOKEN is required: GitHub code search rejects anonymous calls"
+        )
+
+    http = GitHubClient.create_http_client(
+        settings.github_api_url, settings.github_token.get_secret_value()
+    )
+    try:
+        indexer = IndexerService(
+            github=GitHubClient(http, max_backoff_seconds=settings.github_max_backoff_seconds),
+            items={kind: ItemRepository(db, kind) for kind in ItemKind},
+            repositories=SourceRepositoryRepository(db),
+            jobs=IndexJobRepository(db),
+            options=IndexerOptions(
+                queries=settings.github_scan_queries,
+                search_max_pages=settings.github_search_max_pages,
+                max_repositories=settings.github_max_repositories_per_scan,
+                max_file_bytes=settings.github_max_file_bytes,
+                time_budget_seconds=settings.github_scan_time_budget_seconds,
+            ),
+        )
+        return await indexer.run(force=force)
+    finally:
+        await http.aclose()

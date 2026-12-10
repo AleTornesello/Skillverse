@@ -1,4 +1,5 @@
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -24,7 +25,9 @@ class World:
         self.repositories = FakeSourceRepositoryRepository()
         self.jobs = FakeIndexJobRepository()
 
-    def indexer(self, **options: Any) -> IndexerService:
+    def indexer(
+        self, clock: Callable[[], datetime] = lambda: NOW, **options: Any
+    ) -> IndexerService:
         async def no_sleep(_: float) -> None:
             return None
 
@@ -41,7 +44,7 @@ class World:
             repositories=self.repositories,  # type: ignore[arg-type]
             jobs=self.jobs,  # type: ignore[arg-type]
             options=IndexerOptions(**{**defaults, **options}),
-            clock=lambda: NOW,
+            clock=clock,
         )
 
 
@@ -223,3 +226,23 @@ async def test_search_failure_fails_the_scan(world: World) -> None:
     respx.get(f"{BASE}/search/code").mock(return_value=httpx.Response(422))
 
     assert await world.indexer().run() is IndexJobStatus.FAILED
+
+
+@respx.mock
+async def test_time_budget_ends_the_scan_as_partial(world: World) -> None:
+    mock_search(("acme/tools", False), ("acme/other", False))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    other_route = respx.get(f"{BASE}/repos/acme/other")
+    ticks = iter(range(100))
+
+    def clock() -> datetime:
+        # Every reading of the clock moves time forward by one minute.
+        return NOW + timedelta(minutes=next(ticks))
+
+    status = await world.indexer(clock=clock, time_budget_seconds=90).run()
+
+    assert status is IndexJobStatus.PARTIAL
+    job = world.jobs.jobs["1"]
+    assert job.error == "time budget exhausted"
+    assert job.stats.repositories_indexed == 1
+    assert not other_route.called

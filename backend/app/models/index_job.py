@@ -31,3 +31,9 @@ class IndexJobDocument(BaseModel):
     finished_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class IndexJobRunRead(BaseModel):
+    """Outcome of a scan started through the API."""
+
+    status: IndexJobStatus

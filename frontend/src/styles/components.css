@@ -243,6 +243,11 @@
   border-radius: var(--radius-full);
 }
 
+.skeleton--icon {
+  flex: none;
+  border-radius: var(--radius-md);
+}
+
 .skeleton-lines {
   display: grid;
   gap: var(--space-2);

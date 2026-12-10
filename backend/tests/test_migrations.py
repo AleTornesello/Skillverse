@@ -169,7 +169,8 @@ def test_tool_folder_migration_matches_only_tool_folders() -> None:
 
     path = MIGRATIONS_DIR / "0002_mark_tool_folder_items.py"
     spec = importlib.util.spec_from_file_location("m0002", path)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 

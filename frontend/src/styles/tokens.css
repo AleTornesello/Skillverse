@@ -120,6 +120,10 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
+  /* Category icons: each category sets its own hue; the theme sets lightness and chroma. */
+  --category-lightness: 0.8;
+  --category-chroma: 0.14;
+
   --color-bg: var(--sv-ink-900);
   --color-bg-inset: var(--sv-ink-950);
   --color-surface: color-mix(in srgb, var(--sv-ink-800) 72%, transparent);
@@ -159,6 +163,9 @@
 
 [data-theme='light'] {
   color-scheme: light;
+
+  --category-lightness: 0.56;
+  --category-chroma: 0.17;
 
   --color-bg: #ffffff;
   --color-bg-inset: var(--sv-ink-50);

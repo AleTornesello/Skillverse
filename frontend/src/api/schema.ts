@@ -210,7 +210,7 @@ export interface components {
              */
             indexed_at: string;
             /** Last Activity At */
-            last_activity_at: string | null;
+            last_activity_at?: string | null;
             /** Model Families */
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
@@ -253,7 +253,7 @@ export interface components {
              */
             indexed_at: string;
             /** Last Activity At */
-            last_activity_at: string | null;
+            last_activity_at?: string | null;
             /** Model Families */
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */

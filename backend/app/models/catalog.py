@@ -129,8 +129,9 @@ class CatalogItemSummary(BaseModel):
     path: str
     html_url: str
     indexed_at: datetime
-    # When the item's files were last changed on GitHub (most recent of its copies).
-    last_activity_at: datetime | None
+    # When the item's files were last changed on GitHub (most recent of its copies). Missing on
+    # items indexed before it was stored, until a scan backfills it.
+    last_activity_at: datetime | None = None
     model_families: list[ModelFamily]
     variants: list[ItemVariant]
 

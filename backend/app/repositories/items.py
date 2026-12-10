@@ -1,6 +1,7 @@
 """Data access for indexed skills and agents (`skills` / `agents` collections)."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -64,6 +65,22 @@ class StoredVariant:
     repo_full_name: str
     content_hash: str
     variant: ItemVariant
+
+
+@dataclass(frozen=True)
+class FileActivity:
+    """What a rescan needs to know to reuse a file's last commit date instead of fetching it."""
+
+    blob_sha: str | None
+    last_commit_at: datetime | None
+
+
+@dataclass(frozen=True)
+class MissingActivity:
+    """An item whose last commit date has not been fetched yet."""
+
+    item_id: str
+    path: str
 
 
 def _parse_object_id(value: str) -> ObjectId | None:
@@ -238,6 +255,36 @@ class ItemRepository:
         )
         return result.modified_count
 
+    async def file_activity(self, repo_full_name: str) -> dict[str, FileActivity]:
+        """Per path, the stored blob id and last commit date of a repository's items."""
+        cursor = self._collection.find(
+            {"repo_full_name": repo_full_name}, {"path": 1, "blob_sha": 1, "last_commit_at": 1}
+        )
+        return {
+            str(doc["path"]): FileActivity(
+                blob_sha=doc.get("blob_sha"), last_commit_at=doc.get("last_commit_at")
+            )
+            async for doc in cursor
+        }
+
+    async def list_missing_activity(self, repo_full_name: str) -> list[MissingActivity]:
+        """Items of a repository whose last commit date is unknown (e.g. indexed before it was
+        stored), so a scan can fill it in without re-indexing the repository."""
+        cursor = self._collection.find(
+            {"repo_full_name": repo_full_name, "last_commit_at": None},
+            {"path": 1},
+        )
+        return [
+            MissingActivity(item_id=str(doc["_id"]), path=str(doc["path"])) async for doc in cursor
+        ]
+
+    async def set_last_commit_at(self, item_id: str, last_commit_at: datetime) -> None:
+        object_id = _parse_object_id(item_id)
+        if object_id is not None:
+            await self._collection.update_one(
+                {"_id": object_id}, {"$set": {"last_commit_at": last_commit_at}}
+            )
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         """`(id, repo_full_name, path)` of every item, for clean-ups done outside MongoDB."""
         cursor = self._collection.find({}, {"repo_full_name": 1, "path": 1})
@@ -262,7 +309,7 @@ class ItemRepository:
         """Every stored copy, of one repository or of all of them."""
         query: MongoDocument = {} if repo_full_name is None else {"repo_full_name": repo_full_name}
         projection = {"content_hash": 1, "path": 1, "html_url": 1, "tool": 1}
-        projection |= {"model_family": 1, "model": 1, "repo_full_name": 1}
+        projection |= {"model_family": 1, "model": 1, "repo_full_name": 1, "last_commit_at": 1}
         cursor = self._collection.find(query, projection).sort("_id", ASCENDING)
         return [
             StoredVariant(

@@ -21,7 +21,13 @@ from app.models.catalog import (
     Tool,
 )
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
-from app.repositories.items import ItemFilter, ItemSort, StoredVariant
+from app.repositories.items import (
+    FileActivity,
+    ItemFilter,
+    ItemSort,
+    MissingActivity,
+    StoredVariant,
+)
 
 
 class FakeItemRepository:
@@ -138,6 +144,26 @@ class FakeItemRepository:
             )
         return len(changed)
 
+    async def file_activity(self, repo_full_name: str) -> dict[str, FileActivity]:
+        return {
+            d.path: FileActivity(blob_sha=d.blob_sha, last_commit_at=d.last_commit_at)
+            for d in self.documents.values()
+            if d.repo_full_name == repo_full_name
+        }
+
+    async def list_missing_activity(self, repo_full_name: str) -> list[MissingActivity]:
+        return [
+            MissingActivity(item_id=i, path=d.path)
+            for i, d in self.documents.items()
+            if d.repo_full_name == repo_full_name and d.last_commit_at is None
+        ]
+
+    async def set_last_commit_at(self, item_id: str, last_commit_at: datetime) -> None:
+        if item_id in self.documents:
+            self.documents[item_id] = self.documents[item_id].model_copy(
+                update={"last_commit_at": last_commit_at}
+            )
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         return [(i, d.repo_full_name, d.path) for i, d in self.documents.items()]
 
@@ -171,6 +197,7 @@ class FakeItemRepository:
                     "is_primary": group.is_primary,
                     "variants": group.variants,
                     "model_families": group.model_families,
+                    "last_activity_at": group.last_activity_at,
                 }
             )
 

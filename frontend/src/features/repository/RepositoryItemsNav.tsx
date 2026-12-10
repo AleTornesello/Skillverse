@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 
 import type { CatalogItemSummary } from '../../api/catalog'
+import { ModelChip } from '../../components/ModelChip'
 import { categoryLabel, groupByCategory, repositoryUrl } from '../../lib/catalog'
 
 interface RepositoryItemsNavProps {
@@ -28,7 +29,12 @@ export function RepositoryItemsNav({
                   aria-current={item.id === selectedId ? 'page' : undefined}
                   replace
                 >
-                  {item.name}
+                  <span className="repo-nav__name">{item.name}</span>
+                  <span className="repo-nav__models">
+                    {item.model_families.map((family) => (
+                      <ModelChip key={family} family={family} />
+                    ))}
+                  </span>
                 </Link>
               </li>
             ))}

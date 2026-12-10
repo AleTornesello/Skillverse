@@ -1,8 +1,8 @@
-"""Mark every skill and agent under a `.github/` folder as a GitHub Copilot one.
+"""Mark every skill and agent under `.github/` as GitHub Copilot and under `.cursor/` as Cursor.
 
-Sets `tool` to `github-copilot` and `model_family` to `copilot` on those items, then regroups
-every repository so merged items and their `model_families` reflect it. Idempotent. Applied
-automatically at start-up (see `app.services.migrations`).
+Sets `tool` and `model_family` on those items, then regroups every repository so merged items
+and their `model_families` reflect it. Idempotent. Applied automatically at start-up (see
+`app.services.migrations`).
 """
 
 import logging
@@ -16,18 +16,21 @@ from app.services.grouping import regroup
 
 logger = logging.getLogger("migrations.0002")
 
-# A `.github` path segment anywhere in the file's path.
-GITHUB_PATH_PATTERN = r"(^|/)\.github/"
+# Path pattern (a folder segment anywhere in the path) -> tool and model family.
+TOOL_FOLDERS: dict[str, tuple[Tool, ModelFamily]] = {
+    r"(^|/)\.github/": (Tool.GITHUB_COPILOT, ModelFamily.COPILOT),
+    r"(^|/)\.cursor/": (Tool.CURSOR, ModelFamily.CURSOR),
+}
 _COLLECTIONS = ("skills", "agents")
 
 
 async def migrate(db: AsyncDatabase[MongoDocument]) -> None:
-    update = {"tool": Tool.GITHUB_COPILOT.value, "model_family": ModelFamily.COPILOT.value}
-    for name in _COLLECTIONS:
-        result = await db[name].update_many(
-            {"path": {"$regex": GITHUB_PATH_PATTERN}}, {"$set": update}
-        )
-        logger.info(
-            "items marked as copilot", extra={"collection": name, "count": result.modified_count}
-        )
+    for pattern, (tool, family) in TOOL_FOLDERS.items():
+        update = {"tool": tool.value, "model_family": family.value}
+        for name in _COLLECTIONS:
+            result = await db[name].update_many({"path": {"$regex": pattern}}, {"$set": update})
+            logger.info(
+                "items marked",
+                extra={"collection": name, "tool": tool.value, "count": result.modified_count},
+            )
     await regroup({kind: ItemRepository(db, kind) for kind in ItemKind}, None)

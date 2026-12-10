@@ -309,10 +309,16 @@
 }
 
 .card__description {
-  flex: 1;
-  margin: 0;
+  display: -webkit-box;
+  /* Auto bottom margin keeps the chips at the card's foot; growing the box would undo the clamp. */
+  margin: 0 0 auto;
+  overflow: hidden;
   color: var(--color-text-subtle);
   font-size: var(--text-sm);
+  /* Long descriptions stop after 5 lines with an ellipsis; the detail page shows the full text. */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
 }
 
 /* Model chips: the AI model family an item is made for, in the family's brand color. */

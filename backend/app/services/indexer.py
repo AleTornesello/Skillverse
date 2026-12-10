@@ -13,8 +13,8 @@ from app.integrations.github.client import (
     GitHubError,
     GitHubRateLimitError,
 )
-from app.integrations.github.models import GitHubRepository
-from app.integrations.github.parsers import detect_candidate, parse_definition
+from app.integrations.github.models import GitHubRepository, GitHubTreeEntry
+from app.integrations.github.parsers import Candidate, detect_candidate, parse_definition
 from app.integrations.github.query import QueryMatcher
 from app.models.catalog import CatalogItemDocument, ItemKind, RepositoryDocument
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
@@ -200,16 +200,8 @@ class IndexerService:
         now = self._clock()
         upserted = 0
         for entry in tree.tree:
-            if entry.type != "blob":
-                continue
-            candidate = detect_candidate(entry.path)
-            if candidate is None or not self._matcher.matches(entry.path):
-                continue
-            if entry.size is not None and entry.size > self._options.max_file_bytes:
-                logger.info(
-                    "skipping oversized file",
-                    extra={"repository": full_name, "path": entry.path, "size": entry.size},
-                )
+            candidate = self._select(full_name, entry)
+            if candidate is None:
                 continue
             text = await self._github.get_file_text(full_name, entry.path, commit_sha)
             fields = parse_definition(entry.path, text[: self._options.max_file_bytes], candidate)
@@ -239,6 +231,21 @@ class IndexerService:
         document.scan_queries = list(self._options.queries)
         await self._repositories.upsert(document)
         return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
+
+    def _select(self, full_name: str, entry: GitHubTreeEntry) -> Candidate | None:
+        """The definition a tree entry may hold, if it is a file worth fetching."""
+        if entry.type != "blob" or not self._matcher.matches(entry.path):
+            return None
+        candidate = detect_candidate(entry.path)
+        if candidate is None:
+            return None
+        if entry.size is not None and entry.size > self._options.max_file_bytes:
+            logger.info(
+                "skipping oversized file",
+                extra={"repository": full_name, "path": entry.path, "size": entry.size},
+            )
+            return None
+        return candidate
 
     @staticmethod
     def _repository_document(

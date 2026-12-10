@@ -159,6 +159,15 @@ class ItemRepository:
         )
         return result.modified_count
 
+    async def set_model_family(self, item_ids: list[str], family: ModelFamily) -> int:
+        object_ids = [oid for oid in map(_parse_object_id, item_ids) if oid is not None]
+        if not object_ids:
+            return 0
+        result = await self._collection.update_many(
+            {"_id": {"$in": object_ids}}, {"$set": {"model_family": family.value}}
+        )
+        return result.modified_count
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         """`(id, repo_full_name, path)` of every item, for clean-ups done outside MongoDB."""
         cursor = self._collection.find({}, {"repo_full_name": 1, "path": 1})

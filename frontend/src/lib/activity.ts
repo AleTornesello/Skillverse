@@ -24,3 +24,19 @@ export function formatActivityDate(lastActivityAt: string | null | undefined) {
   const date = parse(lastActivityAt)
   return date && DATE_FORMAT.format(date)
 }
+
+/** Whole months between the date and `now`, e.g. 9 for "9 months ago"; `undefined` when unknown. */
+export function monthsSince(lastActivityAt: string | null | undefined, now: Date = new Date()) {
+  const date = parse(lastActivityAt)
+  if (date === undefined) return undefined
+  let months = (now.getFullYear() - date.getFullYear()) * 12 + now.getMonth() - date.getMonth()
+  if (now.getDate() < date.getDate()) months -= 1
+  return Math.max(months, 0)
+}
+
+/** A readable age, e.g. "9 months ago" or "over a year ago". */
+export function describeAge(months: number) {
+  if (months >= 24) return `${String(Math.floor(months / 12))} years ago`
+  if (months >= 12) return 'over a year ago'
+  return months === 1 ? '1 month ago' : `${String(months)} months ago`
+}

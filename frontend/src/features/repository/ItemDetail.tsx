@@ -4,6 +4,7 @@ import { useItem, type ItemKind } from '../../api/catalog'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
 import { StaleNotice } from '../../components/StaleNotice'
+import { formatActivityDate } from '../../lib/activity'
 import { categoryLabel, KIND_LABELS, TOOL_LABELS } from '../../lib/catalog'
 
 // The Markdown renderer is large, so it is loaded only when a definition is shown.
@@ -47,6 +48,12 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
                       <a href={variant.html_url} target="_blank" rel="noreferrer noopener">
                         {variant.path}
                       </a>
+                      {variant.last_commit_at && (
+                        <span className="item-detail__updated">
+                          {' '}
+                          · updated {formatActivityDate(variant.last_commit_at)}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

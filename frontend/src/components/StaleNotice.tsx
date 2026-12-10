@@ -1,8 +1,14 @@
-import { formatActivityDate, isStale, STALE_AFTER_MONTHS } from '../lib/activity'
+import {
+  describeAge,
+  formatActivityDate,
+  isStale,
+  monthsSince,
+  STALE_AFTER_MONTHS,
+} from '../lib/activity'
 
 interface StaleNoticeProps {
   lastActivityAt: string | null | undefined
-  /** `badge` for list cards, `banner` for the detail page. */
+  /** `badge` (a chip) for list cards, `banner` for the detail page. */
   variant: 'badge' | 'banner'
 }
 
@@ -10,18 +16,27 @@ interface StaleNoticeProps {
  * Renders nothing for recent items or when the last change is unknown. */
 export function StaleNotice({ lastActivityAt, variant }: Readonly<StaleNoticeProps>) {
   if (!isStale(lastActivityAt)) return null
-  const date = formatActivityDate(lastActivityAt)
   if (variant === 'badge') {
     return (
-      <p className="stale-badge">
-        <span aria-hidden="true">⚠</span> Not updated since {date}
-      </p>
+      <span
+        className="badge badge--warning"
+        title={`Not updated in more than ${String(STALE_AFTER_MONTHS)} months`}
+      >
+        <span aria-hidden="true">⚠</span> Outdated
+      </span>
     )
   }
+  const months = monthsSince(lastActivityAt) ?? STALE_AFTER_MONTHS
   return (
-    <p className="stale-banner" role="note">
-      <span aria-hidden="true">⚠</span> This file was last updated on {date}, more than{' '}
-      {STALE_AFTER_MONTHS} months ago. It may be outdated.
-    </p>
+    <div className="stale-banner" role="note" aria-labelledby="stale-banner-title">
+      <p id="stale-banner-title" className="stale-banner__title">
+        <span aria-hidden="true">⚠</span> Outdated
+      </p>
+      <p>
+        Last updated on GitHub on <strong>{formatActivityDate(lastActivityAt)}</strong> (
+        {describeAge(months)}). Items not changed for more than {STALE_AFTER_MONTHS} months may no
+        longer match how current tools and models work, so check it before you use it.
+      </p>
+    </div>
   )
 }

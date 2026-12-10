@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isStale } from './activity'
+import { describeAge, isStale, monthsSince } from './activity'
 
 const NOW = new Date('2026-12-10T12:00:00Z')
 
@@ -17,5 +17,15 @@ describe('isStale', () => {
     expect(isStale(null, NOW)).toBe(false)
     expect(isStale(undefined, NOW)).toBe(false)
     expect(isStale('not a date', NOW)).toBe(false)
+  })
+})
+
+describe('monthsSince and describeAge', () => {
+  it('counts whole months and words the age', () => {
+    expect(monthsSince('2026-03-04T00:00:00Z', NOW)).toBe(9)
+    expect(describeAge(9)).toBe('9 months ago')
+    expect(describeAge(1)).toBe('1 month ago')
+    expect(describeAge(15)).toBe('over a year ago')
+    expect(describeAge(30)).toBe('2 years ago')
   })
 })

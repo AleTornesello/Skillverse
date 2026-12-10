@@ -6,16 +6,20 @@ import { StaleNotice } from './StaleNotice'
 const OLD = '2020-03-04T12:00:00Z'
 
 describe('StaleNotice', () => {
-  it('warns on a card when the file is old', () => {
+  it('shows only "Outdated" on a card when the file is old', () => {
     render(<StaleNotice lastActivityAt={OLD} variant="badge" />)
 
-    expect(screen.getByText(/Not updated since/)).toHaveTextContent(/2020/)
+    expect(screen.getByText('Outdated')).toBeInTheDocument()
+    expect(screen.queryByText(/2020/)).not.toBeInTheDocument()
   })
 
-  it('explains on the detail page that the file may be outdated', () => {
+  it('explains on the detail page when the file was last updated', () => {
     render(<StaleNotice lastActivityAt={OLD} variant="banner" />)
 
-    expect(screen.getByRole('note')).toHaveTextContent(/more than 5 months ago/)
+    const note = screen.getByRole('note', { name: /Outdated/ })
+    expect(note).toHaveTextContent(/2020/)
+    expect(note).toHaveTextContent(/years ago/)
+    expect(note).toHaveTextContent(/more than 5 months/)
   })
 
   it('renders nothing for a recent or unknown date', () => {

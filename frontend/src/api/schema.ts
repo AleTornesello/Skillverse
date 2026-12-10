@@ -330,7 +330,7 @@ export interface components {
          * @description The AI model family an item targets (from its `model` field or its tool).
          * @enum {string}
          */
-        ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "unknown";
+        ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "unknown";
         /** Page[CatalogItemSummary] */
         Page_CatalogItemSummary_: {
             /** Items */

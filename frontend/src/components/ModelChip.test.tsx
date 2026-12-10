@@ -1,0 +1,28 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { ModelChip } from './ModelChip'
+
+describe('ModelChip', () => {
+  it('shows the Copilot logo for GitHub Copilot items', () => {
+    render(<ModelChip family="copilot" />)
+
+    const chip = screen.getByRole('img', { name: 'Made for: Copilot' })
+    expect(chip).toHaveAttribute('data-family', 'copilot')
+    expect(chip.querySelector('svg')).not.toBeNull()
+  })
+
+  it('shows the Cursor logo for Cursor items', () => {
+    render(<ModelChip family="cursor" />)
+
+    expect(
+      screen.getByRole('img', { name: 'Made for: Cursor' }).querySelector('svg'),
+    ).not.toBeNull()
+  })
+
+  it('shows the family name when labelled', () => {
+    render(<ModelChip family="copilot" model="gpt-4.1" labelled />)
+
+    expect(screen.getByText('Copilot · gpt-4.1')).toBeVisible()
+  })
+})

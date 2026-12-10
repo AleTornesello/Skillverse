@@ -155,3 +155,33 @@ async def test_startup_keeps_serving_when_a_migration_fails(
     await app.main._apply_migrations(DB)
 
     assert "migrations failed" in caplog.text
+
+
+def test_tool_folder_migration_matches_only_tool_folders() -> None:
+    import importlib.util
+    import re
+
+    from app.models.catalog import Tool
+    from app.services.migrations import MIGRATIONS_DIR, discover_migrations
+
+    names = [m.name for m in discover_migrations(MIGRATIONS_DIR)]
+    assert "0002_mark_tool_folder_items" in names
+
+    path = MIGRATIONS_DIR / "0002_mark_tool_folder_items.py"
+    spec = importlib.util.spec_from_file_location("m0002", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def tool_for(file_path: str) -> Tool | None:
+        for pattern, (tool, _) in module.TOOL_FOLDERS.items():
+            if re.search(pattern, file_path):
+                return tool
+        return None
+
+    assert tool_for(".github/agents/planner.agent.md") is Tool.GITHUB_COPILOT
+    assert tool_for("plugins/x/.github/skills/a/SKILL.md") is Tool.GITHUB_COPILOT
+    assert tool_for(".cursor/skills/a11y-audit/SKILL.md") is Tool.CURSOR
+    assert tool_for(".claude/agents/github.md") is None
+    assert tool_for("my.cursor/agents/a.md") is None

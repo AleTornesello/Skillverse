@@ -387,7 +387,9 @@
   --chip-color: var(--model-mistral);
 }
 
-.model-chip[data-family='grok'] {
+.model-chip[data-family='grok'],
+.model-chip[data-family='copilot'],
+.model-chip[data-family='cursor'] {
   --chip-color: var(--color-text);
 }
 

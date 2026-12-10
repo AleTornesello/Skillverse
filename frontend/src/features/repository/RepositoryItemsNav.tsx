@@ -31,9 +31,13 @@ export function RepositoryItemsNav({
                 >
                   <span className="repo-nav__name">{item.name}</span>
                   <span className="repo-nav__models">
-                    {item.model_families.map((family) => (
-                      <ModelChip key={family} family={family} />
-                    ))}
+                    {item.variants.length > 0
+                      ? item.variants.map((variant) => (
+                          <ModelChip key={variant.path} family={variant.model_family} />
+                        ))
+                      : item.model_families.map((family) => (
+                          <ModelChip key={family} family={family} />
+                        ))}
                   </span>
                 </Link>
               </li>

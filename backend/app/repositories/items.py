@@ -6,7 +6,7 @@ from typing import Any
 
 from bson import ObjectId
 from bson.errors import InvalidId
-from pymongo import ASCENDING, DESCENDING
+from pymongo import ASCENDING, DESCENDING, UpdateOne
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.db import collections
@@ -15,7 +15,9 @@ from app.models.catalog import (
     CatalogItemDocument,
     CatalogItemRead,
     CatalogItemSummary,
+    ItemGrouping,
     ItemKind,
+    ItemVariant,
     ModelFamily,
 )
 
@@ -40,16 +42,27 @@ class ItemFilter:
     q: str | None = None
 
     def to_query(self) -> MongoDocument:
-        query: MongoDocument = {}
+        # Identical copies of an item are listed once, through their primary copy.
+        query: MongoDocument = {"is_primary": True}
         if self.category is not None:
             query["category"] = self.category
         if self.model_family is not None:
-            query["model_family"] = self.model_family.value
+            query["model_families"] = self.model_family.value
         if self.repo_full_name is not None:
             query["repo_full_name"] = self.repo_full_name
         if self.q:
             query["$text"] = {"$search": self.q}
         return query
+
+
+@dataclass(frozen=True)
+class StoredVariant:
+    """An item's identity and source, as needed to group identical copies."""
+
+    item_id: str
+    repo_full_name: str
+    content_hash: str
+    variant: ItemVariant
 
 
 def _parse_object_id(value: str) -> ObjectId | None:
@@ -102,9 +115,9 @@ class ItemRepository:
     async def category_counts(
         self, model_family: ModelFamily | None, *, skip: int, limit: int
     ) -> tuple[list[tuple[str, int]], int]:
-        match: MongoDocument = {}
+        match: MongoDocument = {"is_primary": True}
         if model_family is not None:
-            match["model_family"] = model_family.value
+            match["model_families"] = model_family.value
         pipeline: list[MongoDocument] = [
             {"$match": match},
             {"$group": {"_id": "$category", "count": {"$sum": 1}}},
@@ -152,4 +165,36 @@ class ItemRepository:
         return result.deleted_count
 
     async def count_for_repository(self, repo_full_name: str) -> int:
-        return await self._collection.count_documents({"repo_full_name": repo_full_name})
+        """Number of distinct items (identical copies count once)."""
+        return await self._collection.count_documents(
+            {"repo_full_name": repo_full_name, "is_primary": True}
+        )
+
+    async def list_variants(self, repo_full_name: str | None = None) -> list[StoredVariant]:
+        """Every stored copy, of one repository or of all of them."""
+        query: MongoDocument = {} if repo_full_name is None else {"repo_full_name": repo_full_name}
+        projection = {"content_hash": 1, "path": 1, "html_url": 1, "tool": 1}
+        projection |= {"model_family": 1, "model": 1, "repo_full_name": 1}
+        cursor = self._collection.find(query, projection).sort("_id", ASCENDING)
+        return [
+            StoredVariant(
+                item_id=str(doc["_id"]),
+                repo_full_name=str(doc["repo_full_name"]),
+                # Documents indexed before grouping existed have no hash: keep them apart by path.
+                content_hash=str(
+                    doc.get("content_hash") or f"{doc['repo_full_name']}:{doc['path']}"
+                ),
+                variant=ItemVariant.model_validate(doc),
+            )
+            async for doc in cursor
+        ]
+
+    async def apply_grouping(self, grouping: dict[str, ItemGrouping]) -> None:
+        """Store, per item id, whether it is the primary copy and its variants."""
+        updates = [
+            UpdateOne({"_id": object_id}, {"$set": group.model_dump(mode="python")})
+            for item_id, group in grouping.items()
+            if (object_id := _parse_object_id(item_id)) is not None
+        ]
+        if updates:
+            await self._collection.bulk_write(updates, ordered=False)

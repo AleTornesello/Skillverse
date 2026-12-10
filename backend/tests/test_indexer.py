@@ -9,6 +9,7 @@ import respx
 from app.integrations.github.client import GitHubClient
 from app.models.catalog import ItemKind, ModelFamily, Tool
 from app.models.index_job import IndexJobStatus
+from app.repositories.items import ItemFilter, ItemSort
 from app.services.indexer import IndexerOptions, IndexerService
 from tests.fakes import FakeIndexJobRepository, FakeItemRepository, FakeSourceRepositoryRepository
 
@@ -296,3 +297,46 @@ async def test_changing_the_queries_reindexes_and_prunes(world: World) -> None:
     job = world.jobs.jobs["2"]
     assert job.stats.items_removed == 2
     assert job.stats.repositories_indexed == 1
+
+
+@respx.mock
+async def test_identical_copies_in_tool_folders_are_listed_once(world: World) -> None:
+    mock_search(("acme/tools", False))
+    cursor_copy = SKILL.replace(
+        "description: Edit PDFs.", "description: Edit PDFs.\nglobs: '**/*.pdf'"
+    )
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {
+            ".claude/skills/pdf/SKILL.md": SKILL,
+            ".cursor/skills/pdf/SKILL.md": cursor_copy,
+            ".opencode/skills/pdf/SKILL.md": SKILL,
+            ".claude/skills/csv/SKILL.md": SKILL.replace("Use pypdf.", "Use csv."),
+        },
+    )
+
+    await world.indexer(queries=["filename:SKILL.md"]).run()
+
+    skills = world.items[ItemKind.SKILL]
+    page, total = await skills.find(ItemFilter(), sort=ItemSort.NAME, skip=0, limit=10)
+    assert total == 2
+    pdf = next(item for item in page if item.path == ".claude/skills/pdf/SKILL.md")
+    assert [v.tool for v in pdf.variants] == [Tool.CLAUDE_CODE, Tool.CURSOR, Tool.OPENCODE]
+    assert pdf.model_families == [ModelFamily.CLAUDE]
+    assert world.repositories.documents["acme/tools"].skills_count == 2
+
+
+@respx.mock
+async def test_deleting_the_primary_copy_promotes_another(world: World) -> None:
+    mock_search(("acme/tools", False))
+    files = {".claude/skills/pdf/SKILL.md": SKILL, ".cursor/skills/pdf/SKILL.md": SKILL}
+    mock_repository("acme/tools", "sha1", files)
+    await world.indexer(queries=["filename:SKILL.md"]).run()
+
+    mock_repository("acme/tools", "sha2", {".cursor/skills/pdf/SKILL.md": SKILL})
+    await world.indexer(queries=["filename:SKILL.md"]).run()
+
+    [remaining] = world.items[ItemKind.SKILL].documents.values()
+    assert remaining.is_primary
+    assert [v.path for v in remaining.variants] == [".cursor/skills/pdf/SKILL.md"]

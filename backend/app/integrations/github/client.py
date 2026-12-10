@@ -8,6 +8,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -16,6 +17,7 @@ import httpx
 from app.integrations.github.models import (
     GitHubBranch,
     GitHubCodeSearchPage,
+    GitHubCommit,
     GitHubRepository,
     GitHubTree,
 )
@@ -103,6 +105,14 @@ class GitHubClient:
             headers={"Accept": "application/vnd.github.raw+json"},
         )
         return response.content.decode("utf-8", errors="replace")
+
+    async def get_last_commit_date(self, full_name: str, path: str, ref: str) -> datetime | None:
+        """When the last commit touching `path` (up to `ref`) was made, or `None` if none did."""
+        response = await self._request(
+            f"/repos/{full_name}/commits", params={"path": path, "sha": ref, "per_page": 1}
+        )
+        commits = [GitHubCommit.model_validate(entry) for entry in response.json()]
+        return commits[0].commit.committer.date if commits else None
 
     async def _request(
         self,

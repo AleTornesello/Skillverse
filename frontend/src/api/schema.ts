@@ -209,6 +209,8 @@ export interface components {
              * Format: date-time
              */
             indexed_at: string;
+            /** Last Activity At */
+            last_activity_at: string | null;
             /** Model Families */
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
@@ -250,6 +252,8 @@ export interface components {
              * Format: date-time
              */
             indexed_at: string;
+            /** Last Activity At */
+            last_activity_at: string | null;
             /** Model Families */
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
@@ -324,6 +328,8 @@ export interface components {
             model_family: components["schemas"]["ModelFamily"];
             /** Model */
             model: string | null;
+            /** Last Commit At */
+            last_commit_at?: string | null;
         };
         /**
          * ModelFamily

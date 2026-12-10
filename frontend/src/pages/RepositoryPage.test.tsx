@@ -108,6 +108,23 @@ describe('RepositoryPage', () => {
     expect(unknown).toHaveTextContent('?')
   })
 
+  it('flags items with warnings in the side list', async () => {
+    mockApi({
+      '/api/v1/repositories/acme/tools': () => Response.json(repository),
+      '/api/v1/repositories/acme/tools/agents': () =>
+        page([
+          summary({ last_activity_at: '2020-01-01T00:00:00Z' }),
+          summary({ id: 'a2', name: 'fresh', last_activity_at: new Date().toISOString() }),
+        ]),
+      '/api/v1/agents/a1': () => Response.json(detail()),
+    })
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    const nav = await screen.findByRole('navigation', { name: 'Agents in this project' })
+    const warning = within(nav).getByRole('img', { name: 'Has warnings' })
+    expect(within(nav).getByRole('link', { name: /bug-hunter/ })).toContainElement(warning)
+  })
+
   it('lists every place an item is found in the project', async () => {
     const sources: [string, ItemVariant['tool'], ItemVariant['model_family']][] = [
       ['.claude', 'claude-code', 'claude'],

@@ -69,6 +69,8 @@ class ItemVariant(BaseModel):
     tool: Tool
     model_family: ModelFamily
     model: str | None
+    # When the last commit touching this file was made; `None` until the scan has fetched it.
+    last_commit_at: datetime | None = None
 
 
 class ItemGrouping(BaseModel):
@@ -80,6 +82,9 @@ class ItemGrouping(BaseModel):
     variants: list[ItemVariant] = Field(default_factory=list)
     # Model families the item targets across its copies (`unknown` only if none is known).
     model_families: list[ModelFamily] = Field(default_factory=list)
+    # The most recent `last_commit_at` among the copies: an item is as fresh as its newest copy.
+    # `None` while no copy's date is known.
+    last_activity_at: datetime | None = None
 
 
 class CatalogItemFields(BaseModel):
@@ -101,6 +106,10 @@ class CatalogItemDocument(ItemGrouping, CatalogItemFields, ItemSource):
 
     # Identifies identical copies of a definition within a repository (name and body).
     content_hash: str
+    # Git object id of the file at `commit_sha`: when it is unchanged on a rescan, the file's
+    # `last_commit_at` is kept instead of being fetched again. `None` on items indexed before.
+    blob_sha: str | None = None
+    last_commit_at: datetime | None = None
     indexed_at: datetime
     created_at: datetime
     updated_at: datetime
@@ -120,6 +129,8 @@ class CatalogItemSummary(BaseModel):
     path: str
     html_url: str
     indexed_at: datetime
+    # When the item's files were last changed on GitHub (most recent of its copies).
+    last_activity_at: datetime | None
     model_families: list[ModelFamily]
     variants: list[ItemVariant]
 

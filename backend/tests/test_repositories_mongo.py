@@ -219,6 +219,27 @@ async def test_grouping_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
     assert len(await repo.list_variants("acme/tools")) == 2
 
 
+async def test_file_activity_backfill_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.SKILL)
+    dated = NOW - timedelta(days=200)
+    await repo.upsert(doc("pdf", "qa").model_copy(update={"blob_sha": "b1"}))
+    await repo.upsert(
+        doc("csv", "qa").model_copy(update={"blob_sha": "b2", "last_commit_at": dated})
+    )
+
+    activity = await repo.file_activity("acme/tools")
+    assert activity["csv.md"].blob_sha == "b2"
+    assert activity["csv.md"].last_commit_at == dated
+    [missing] = await repo.list_missing_activity("acme/tools")
+    assert missing.path == "pdf.md"
+
+    await repo.set_last_commit_at(missing.item_id, dated)
+
+    assert await repo.list_missing_activity("acme/tools") == []
+    [variant] = [v for v in await repo.list_variants("acme/tools") if v.item_id == missing.item_id]
+    assert variant.variant.last_commit_at == dated
+
+
 async def test_migration_lock_admits_one_owner_until_it_expires(
     db: AsyncDatabase[MongoDocument],
 ) -> None:

@@ -133,13 +133,38 @@ async def test_category_counts_and_stale_removal(db: AsyncDatabase[MongoDocument
     await repo.upsert(doc("b", "qa"))
     await repo.upsert(doc("c", "docs", sha="old"))
 
-    rows, total = await repo.category_counts(None, skip=0, limit=10)
+    rows, total = await repo.category_counts(ItemFilter(), skip=0, limit=10)
     assert rows == [("docs", 1), ("qa", 2)]
     assert total == 2
 
     assert await repo.delete_stale("acme/tools", "sha1") == 1
     assert await repo.count_for_repository("acme/tools") == 2
     assert await repo.get("not-an-object-id") is None
+
+
+async def test_find_filters_by_repository_and_activity(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.SKILL)
+    for name, owner, age in [("a", "acme/tools", 10), ("b", "acme/tools-extra", 200)]:
+        await repo.upsert(
+            doc(name, "qa").model_copy(
+                update={"repo_full_name": owner, "last_activity_at": NOW - timedelta(days=age)}
+            )
+        )
+    await repo.upsert(doc("c", "docs").model_copy(update={"repo_full_name": "acmeco/x"}))
+    cutoff = NOW - timedelta(days=30)
+
+    async def names(item_filter: ItemFilter, sort: ItemSort = ItemSort.NAME) -> list[str]:
+        items, _ = await repo.find(item_filter, sort=sort, skip=0, limit=10)
+        return [i.name for i in items]
+
+    assert await names(ItemFilter(repository="ACME")) == ["a", "b"]
+    assert await names(ItemFilter(repository="acme/tools")) == ["a"]
+    assert await names(ItemFilter(updated_after=cutoff)) == ["a"]
+    assert await names(ItemFilter(updated_before=cutoff)) == ["b"]
+    assert await names(ItemFilter(), ItemSort.UPDATED) == ["a", "b", "c"]
+
+    rows, _ = await repo.category_counts(ItemFilter(repository="acme"), skip=0, limit=10)
+    assert rows == [("qa", 2)]
 
 
 async def test_list_names_and_set_category(db: AsyncDatabase[MongoDocument]) -> None:

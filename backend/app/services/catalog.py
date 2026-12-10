@@ -6,7 +6,6 @@ from app.models.catalog import (
     CatalogItemSummary,
     CategoryRead,
     ItemKind,
-    ModelFamily,
     Page,
     RepositoryRead,
 )
@@ -34,10 +33,10 @@ class CatalogService:
         self._repositories = repositories
 
     async def list_categories(
-        self, kind: ItemKind, *, model_family: ModelFamily | None, page: int, page_size: int
+        self, kind: ItemKind, item_filter: ItemFilter, *, page: int, page_size: int
     ) -> Page[CategoryRead]:
         rows, total = await self._items[kind].category_counts(
-            model_family, skip=(page - 1) * page_size, limit=page_size
+            item_filter, skip=(page - 1) * page_size, limit=page_size
         )
         categories = [
             CategoryRead(slug=slug, name=category_display_name(slug), count=count)

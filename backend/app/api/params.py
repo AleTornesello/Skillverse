@@ -1,9 +1,13 @@
 """Query parameters shared by list endpoints."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends, Query
+
+from app.models.catalog import ModelFamily
+from app.repositories.items import ItemFilter
 
 MAX_PAGE_SIZE = 100
 
@@ -22,3 +26,36 @@ def get_pagination(
 
 
 PaginationDep = Annotated[Pagination, Depends(get_pagination)]
+
+
+def get_item_filter(
+    q: Annotated[str | None, Query(max_length=200, description="Full-text search")] = None,
+    model_family: ModelFamily | None = None,
+    repository: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            pattern=r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)?$",
+            description="Only items of this GitHub owner (`acme`) or repository (`acme/tools`)",
+        ),
+    ] = None,
+    updated_after: Annotated[
+        datetime | None,
+        Query(description="Only items whose files changed on GitHub at or after this time"),
+    ] = None,
+    updated_before: Annotated[
+        datetime | None,
+        Query(description="Only items whose files last changed on GitHub before this time"),
+    ] = None,
+) -> ItemFilter:
+    """Filters shared by the item lists and the category counts."""
+    return ItemFilter(
+        q=q or None,
+        model_family=model_family,
+        repository=repository or None,
+        updated_after=updated_after,
+        updated_before=updated_before,
+    )
+
+
+ItemFilterDep = Annotated[ItemFilter, Depends(get_item_filter)]

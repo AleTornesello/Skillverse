@@ -1,20 +1,22 @@
 """Browse endpoints for skills and agents: `/skills`, `/skills/{id}`, `/agents`, `/agents/{id}`."""
 
+from dataclasses import replace
 from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Query
 
 from app.api.dependencies import CatalogServiceDep
-from app.api.params import MAX_PAGE_SIZE, PaginationDep
-from app.models.catalog import CatalogItemRead, CatalogItemSummary, ItemKind, ModelFamily, Page
+from app.api.params import MAX_PAGE_SIZE, ItemFilterDep, PaginationDep
+from app.models.catalog import CatalogItemRead, CatalogItemSummary, ItemKind, Page
 from app.models.errors import ErrorResponse
-from app.repositories.items import ItemFilter, ItemSort
+from app.repositories.items import ItemSort
 
 
 class ItemListSort(StrEnum):
     NAME = ItemSort.NAME.value
     RECENT = ItemSort.RECENT.value
+    UPDATED = ItemSort.UPDATED.value
     RELEVANCE = ItemSort.RELEVANCE.value
 
 
@@ -31,9 +33,8 @@ def create_items_router(kind: ItemKind) -> APIRouter:
     async def list_items(
         service: CatalogServiceDep,
         pagination: PaginationDep,
-        q: Annotated[str | None, Query(max_length=200, description="Full-text search")] = None,
+        item_filter: ItemFilterDep,
         category: Annotated[str | None, Query(max_length=100)] = None,
-        model_family: ModelFamily | None = None,
         sort: ItemListSort = ItemListSort.NAME,
         per_repo: Annotated[
             int | None,
@@ -50,7 +51,7 @@ def create_items_router(kind: ItemKind) -> APIRouter:
     ) -> Page[CatalogItemSummary]:
         return await service.list_items(
             kind,
-            ItemFilter(category=category, model_family=model_family, q=q or None),
+            replace(item_filter, category=category),
             sort=ItemSort(sort.value),
             page=pagination.page,
             page_size=pagination.page_size,

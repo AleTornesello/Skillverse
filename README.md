@@ -60,9 +60,9 @@ otherwise `uncategorized`), the tool it is written for (from the directory: `.cl
 Code, `.github` → GitHub Copilot, `.codex` → Codex, …) and the AI model family it targets (Claude,
 GPT, Gemini, DeepSeek, Qwen, Llama, Mistral, Grok), inferred from the frontmatter `model` field or
 else from the tool. Everything under a `.github/` folder is marked as GitHub Copilot (model family
-`copilot`), everything under `.cursor/` as Cursor (`cursor`) and everything under `.opencode/` as
-opencode (`opencode`), whatever model it names. Repositories whose head commit has not changed since the last scan are
-skipped, and items whose file was deleted are removed. Every run is recorded in `index_jobs`.
+`copilot`), everything under `.cursor/` as Cursor (`cursor`), everything under `.opencode/` as
+opencode (`opencode`) and everything under `.qoder/` as Qoder (`qoder`), whatever model it names.
+Repositories whose head commit has not changed since the last scan are skipped, and items whose file was deleted are removed. Every run is recorded in `index_jobs`.
 
 Code search requires a GitHub token (`GITHUB_TOKEN`, no scopes needed). Run one scan with:
 

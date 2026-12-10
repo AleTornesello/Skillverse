@@ -4,6 +4,7 @@ import { useItem, type ItemKind } from '../../api/catalog'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
 import { StaleNotice } from '../../components/StaleNotice'
+import { ItemDetailSkeleton, MarkdownSkeletonLines } from './ItemDetailSkeleton'
 import { formatActivityDate } from '../../lib/activity'
 import { categoryLabel, KIND_LABELS, TOOL_LABELS } from '../../lib/catalog'
 
@@ -23,6 +24,9 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
       isPending={isPending}
       error={error}
       loadingLabel={`Loading ${KIND_LABELS[kind].singular.toLowerCase()}…`}
+      skeleton={
+        <ItemDetailSkeleton label={`Loading ${KIND_LABELS[kind].singular.toLowerCase()}…`} />
+      }
     >
       {item && (
         <article className="item-detail surface" aria-labelledby="item-detail-title">
@@ -80,7 +84,14 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
           )}
           <section aria-label="Definition text">
             {item.body ? (
-              <Suspense fallback={<p className="state">Loading text…</p>}>
+              <Suspense
+                fallback={
+                  <output className="skeleton-region">
+                    <span className="visually-hidden">Loading text…</span>
+                    <MarkdownSkeletonLines />
+                  </output>
+                }
+              >
                 <MarkdownContent>{item.body}</MarkdownContent>
               </Suspense>
             ) : (

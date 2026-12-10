@@ -12,6 +12,10 @@ import { QueryState } from '../components/QueryState'
 import { KIND_LABELS } from '../lib/catalog'
 import { ItemDetail } from '../features/repository/ItemDetail'
 import { RepositoryItemsNav } from '../features/repository/RepositoryItemsNav'
+import {
+  RepositoryItemsSkeleton,
+  RepositoryPageSkeleton,
+} from '../features/repository/RepositoryPageSkeleton'
 
 const KINDS: ItemKind[] = ['agent', 'skill']
 
@@ -40,6 +44,7 @@ export function RepositoryPage() {
         isPending={repository.isPending}
         error={repository.error}
         loadingLabel="Loading project…"
+        skeleton={<RepositoryPageSkeleton label="Loading project…" />}
       >
         {repository.data && (
           <>
@@ -78,6 +83,13 @@ export function RepositoryPage() {
             <QueryState
               isPending={items.isPending}
               error={items.error}
+              skeleton={
+                <output className="skeleton-region">
+                  <RepositoryItemsSkeleton
+                    label={`Loading ${KIND_LABELS[kind].plural.toLowerCase()}…`}
+                  />
+                </output>
+              }
               isEmpty={items.data?.items.length === 0}
               emptyLabel={`This project has no ${KIND_LABELS[kind].plural.toLowerCase()}.`}
             >

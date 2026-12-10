@@ -19,6 +19,7 @@ from app.models.catalog import (
     ItemKind,
     ItemVariant,
     ModelFamily,
+    Tool,
 )
 
 _COLLECTION_BY_KIND = {ItemKind.SKILL: collections.SKILLS, ItemKind.AGENT: collections.AGENTS}
@@ -149,6 +150,14 @@ class ItemRepository:
             {"repo_full_name": repo_full_name, "commit_sha": {"$ne": commit_sha}}
         )
         return result.deleted_count
+
+    async def set_tool_by_path(self, path_pattern: str, tool: Tool, family: ModelFamily) -> int:
+        """Set `tool` and `model_family` on every item whose path matches the regex."""
+        result = await self._collection.update_many(
+            {"path": {"$regex": path_pattern}},
+            {"$set": {"tool": tool.value, "model_family": family.value}},
+        )
+        return result.modified_count
 
     async def list_paths(self) -> list[tuple[str, str, str]]:
         """`(id, repo_full_name, path)` of every item, for clean-ups done outside MongoDB."""

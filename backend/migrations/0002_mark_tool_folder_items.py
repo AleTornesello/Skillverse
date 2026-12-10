@@ -5,32 +5,18 @@ and their `model_families` reflect it. Idempotent. Applied automatically at star
 `app.services.migrations`).
 """
 
-import logging
-
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.db.client import MongoDocument
 from app.models.catalog import ItemKind, ModelFamily, Tool
 from app.repositories.items import ItemRepository
-from app.services.grouping import regroup
+from app.services.tool_folders import mark_tool_folders
 
-logger = logging.getLogger("migrations.0002")
-
-# Path pattern (a folder segment anywhere in the path) -> tool and model family.
 TOOL_FOLDERS: dict[str, tuple[Tool, ModelFamily]] = {
-    r"(^|/)\.github/": (Tool.GITHUB_COPILOT, ModelFamily.COPILOT),
-    r"(^|/)\.cursor/": (Tool.CURSOR, ModelFamily.CURSOR),
+    ".github": (Tool.GITHUB_COPILOT, ModelFamily.COPILOT),
+    ".cursor": (Tool.CURSOR, ModelFamily.CURSOR),
 }
-_COLLECTIONS = ("skills", "agents")
 
 
 async def migrate(db: AsyncDatabase[MongoDocument]) -> None:
-    for pattern, (tool, family) in TOOL_FOLDERS.items():
-        update = {"tool": tool.value, "model_family": family.value}
-        for name in _COLLECTIONS:
-            result = await db[name].update_many({"path": {"$regex": pattern}}, {"$set": update})
-            logger.info(
-                "items marked",
-                extra={"collection": name, "tool": tool.value, "count": result.modified_count},
-            )
-    await regroup({kind: ItemRepository(db, kind) for kind in ItemKind}, None)
+    await mark_tool_folders({kind: ItemRepository(db, kind) for kind in ItemKind}, TOOL_FOLDERS)

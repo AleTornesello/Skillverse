@@ -8,9 +8,10 @@ interface ModelFamilyFilterProps {
 
 export function ModelFamilyFilter({ value, onChange }: Readonly<ModelFamilyFilterProps>) {
   return (
-    <label className="filter">
+    <label className="field">
       <span>Made for</span>
       <select
+        className="select"
         value={value ?? ''}
         onChange={(event) => {
           onChange(MODEL_FAMILIES.find((family) => family === event.target.value))

@@ -7,6 +7,7 @@ import {
   type ItemKind,
   type RepositoryRead,
 } from '../api/catalog'
+import { Breadcrumb } from '../components/Breadcrumb'
 import { QueryState } from '../components/QueryState'
 import { KIND_LABELS } from '../lib/catalog'
 import { ItemDetail } from '../features/repository/ItemDetail'
@@ -34,9 +35,7 @@ export function RepositoryPage() {
 
   return (
     <main className="page">
-      <nav aria-label="Breadcrumb" className="breadcrumb">
-        <Link to="/">Home</Link> / <span aria-current="page">{fullName}</span>
-      </nav>
+      <Breadcrumb crumbs={[{ label: 'Home', to: '/' }, { label: fullName }]} />
       <QueryState
         isPending={repository.isPending}
         error={repository.error}
@@ -45,12 +44,20 @@ export function RepositoryPage() {
         {repository.data && (
           <>
             <header className="repo-header">
+              <p className="eyebrow">Project</p>
               <h1>{repository.data.full_name}</h1>
               {repository.data.description && <p>{repository.data.description}</p>}
               <p className="repo-header__meta">
-                <span>★ {repository.data.stars}</span>
-                {repository.data.language && <span>{repository.data.language}</span>}
-                <a href={repository.data.html_url} target="_blank" rel="noreferrer noopener">
+                <span className="badge">★ {repository.data.stars}</span>
+                {repository.data.language && (
+                  <span className="badge">{repository.data.language}</span>
+                )}
+                <a
+                  className="btn"
+                  href={repository.data.html_url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
                   View on GitHub
                 </a>
               </p>
@@ -82,7 +89,7 @@ export function RepositoryPage() {
                     label={`${KIND_LABELS[kind].plural} in this project`}
                   />
                   {items.data && items.data.total > MAX_PAGE_SIZE && (
-                    <p className="state">
+                    <p className="state state--inline">
                       Showing the first {MAX_PAGE_SIZE} of {items.data.total}.
                     </p>
                   )}

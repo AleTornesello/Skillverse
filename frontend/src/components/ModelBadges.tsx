@@ -8,7 +8,11 @@ export function ModelBadges({ model_family, model, tool }: Readonly<ModelBadgesP
   const modelTitle = model ? `Model: ${model}` : undefined
   return (
     <span className="badges">
-      <span className="badge badge--model" data-family={model_family} title={modelTitle}>
+      <span
+        className="badge badge--accent badge--model"
+        data-family={model_family}
+        title={modelTitle}
+      >
         {MODEL_FAMILY_LABELS[model_family]}
         {model && model_family !== 'unknown' ? ` · ${model}` : ''}
       </span>

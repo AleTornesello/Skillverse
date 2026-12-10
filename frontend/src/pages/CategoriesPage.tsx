@@ -38,7 +38,7 @@ export function CategoriesPage() {
           {categories.data?.items.map((category) => (
             <li key={category.slug}>
               <Link
-                className="category-tile"
+                className="category-tile surface surface--interactive"
                 to={`/${PATH_BY_KIND[kind]}/categories/${encodeURIComponent(category.slug)}${modelQuery}`}
               >
                 <span className="category-tile__name">{category.name}</span>

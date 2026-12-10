@@ -37,30 +37,27 @@ def test_detect_tool_ignores_file_name() -> None:
 
 
 @pytest.mark.parametrize(
-    ("model", "tool", "kind", "expected"),
+    ("model", "tool", "expected"),
     [
-        ("sonnet", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.CLAUDE),
-        ("claude-opus-4", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.CLAUDE),
-        ("gpt-4.1", Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.COPILOT),
-        ("o3-mini", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.GPT),
-        ("deepseek-chat", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.DEEPSEEK),
-        ("Qwen3-Coder", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.QWEN),
-        ("inherit", Tool.CLAUDE_CODE, ItemKind.AGENT, ModelFamily.CLAUDE),
-        (None, Tool.CODEX, ItemKind.AGENT, ModelFamily.GPT),
-        (None, Tool.UNKNOWN, ItemKind.SKILL, ModelFamily.CLAUDE),
-        (None, Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.COPILOT),
-        (None, Tool.GITHUB_COPILOT, ItemKind.SKILL, ModelFamily.COPILOT),
-        (None, Tool.CURSOR, ItemKind.SKILL, ModelFamily.CURSOR),
-        ("anthropic/claude-sonnet-4", Tool.OPENCODE, ItemKind.AGENT, ModelFamily.OPENCODE),
-        ("qwen3-coder", Tool.QODER, ItemKind.AGENT, ModelFamily.QODER),
-        ("claude-4-sonnet", Tool.CURSOR, ItemKind.AGENT, ModelFamily.CURSOR),
-        ("something-else", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.UNKNOWN),
+        ("sonnet", Tool.UNKNOWN, ModelFamily.CLAUDE),
+        ("claude-opus-4", Tool.UNKNOWN, ModelFamily.CLAUDE),
+        ("gpt-4.1", Tool.GITHUB_COPILOT, ModelFamily.COPILOT),
+        ("o3-mini", Tool.UNKNOWN, ModelFamily.GPT),
+        ("deepseek-chat", Tool.UNKNOWN, ModelFamily.DEEPSEEK),
+        ("Qwen3-Coder", Tool.UNKNOWN, ModelFamily.QWEN),
+        ("inherit", Tool.CLAUDE_CODE, ModelFamily.CLAUDE),
+        (None, Tool.CODEX, ModelFamily.GPT),
+        (None, Tool.UNKNOWN, ModelFamily.UNKNOWN),
+        (None, Tool.GITHUB_COPILOT, ModelFamily.COPILOT),
+        (None, Tool.CURSOR, ModelFamily.CURSOR),
+        ("anthropic/claude-sonnet-4", Tool.OPENCODE, ModelFamily.OPENCODE),
+        ("qwen3-coder", Tool.QODER, ModelFamily.QODER),
+        ("claude-4-sonnet", Tool.CURSOR, ModelFamily.CURSOR),
+        ("something-else", Tool.UNKNOWN, ModelFamily.UNKNOWN),
     ],
 )
-def test_detect_model_family(
-    model: str | None, tool: Tool, kind: ItemKind, expected: ModelFamily
-) -> None:
-    assert detect_model_family(model, tool, kind) == expected
+def test_detect_model_family(model: str | None, tool: Tool, expected: ModelFamily) -> None:
+    assert detect_model_family(model, tool) == expected
 
 
 def test_split_frontmatter() -> None:
@@ -125,7 +122,7 @@ def test_skill_without_frontmatter_uses_directory_name() -> None:
     assert fields.name == "pdf-tools"
     assert fields.category == UNCATEGORIZED
     assert fields.description == ""
-    assert fields.model_family == ModelFamily.CLAUDE
+    assert fields.model_family == ModelFamily.UNKNOWN
 
 
 def test_long_values_are_capped() -> None:

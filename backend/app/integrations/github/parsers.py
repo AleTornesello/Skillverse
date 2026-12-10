@@ -42,6 +42,12 @@ _TOOL_MODEL_FAMILY: dict[Tool, ModelFamily] = {
     Tool.GEMINI_CLI: ModelFamily.GEMINI,
 }
 
+# Tools whose items always get the tool's own family, whatever model they name.
+_TOOL_OWNED_FAMILY: dict[Tool, ModelFamily] = {
+    Tool.GITHUB_COPILOT: ModelFamily.COPILOT,
+    Tool.CURSOR: ModelFamily.CURSOR,
+}
+
 # Substrings of a `model:` value -> family. Claude Code aliases (sonnet, opus, haiku) included.
 _MODEL_PATTERNS: list[tuple[re.Pattern[str], ModelFamily]] = [
     (re.compile(r"claude|sonnet|opus|haiku|anthropic"), ModelFamily.CLAUDE),
@@ -85,9 +91,11 @@ def detect_tool(path: str) -> Tool:
 
 
 def detect_model_family(model: str | None, tool: Tool, kind: ItemKind) -> ModelFamily:
-    # Copilot picks the model itself, so `.github/` items are Copilot ones even if they name one.
-    if tool is Tool.GITHUB_COPILOT:
-        return ModelFamily.COPILOT
+    # Copilot and Cursor pick the model themselves, so their items belong to the tool even when
+    # they name a model.
+    tool_owned = _TOOL_OWNED_FAMILY.get(tool)
+    if tool_owned is not None:
+        return tool_owned
     if model:
         lowered = model.lower()
         for pattern, family in _MODEL_PATTERNS:

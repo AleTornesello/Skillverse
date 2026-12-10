@@ -49,6 +49,8 @@ def test_detect_tool_ignores_file_name() -> None:
         (None, Tool.UNKNOWN, ItemKind.SKILL, ModelFamily.CLAUDE),
         (None, Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.COPILOT),
         (None, Tool.GITHUB_COPILOT, ItemKind.SKILL, ModelFamily.COPILOT),
+        (None, Tool.CURSOR, ItemKind.SKILL, ModelFamily.CURSOR),
+        ("claude-4-sonnet", Tool.CURSOR, ItemKind.AGENT, ModelFamily.CURSOR),
         ("something-else", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.UNKNOWN),
     ],
 )

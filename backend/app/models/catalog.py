@@ -35,8 +35,10 @@ class ModelFamily(StrEnum):
     LLAMA = "llama"
     MISTRAL = "mistral"
     GROK = "grok"
-    # Everything under `.github/` is written for GitHub Copilot, whatever model it names.
+    # Everything under `.github/` or `.cursor/` is written for GitHub Copilot or Cursor,
+    # whatever model it names.
     COPILOT = "copilot"
+    CURSOR = "cursor"
     UNKNOWN = "unknown"
 
 

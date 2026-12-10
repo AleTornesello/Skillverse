@@ -1,5 +1,11 @@
 import { vi } from 'vitest'
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (input instanceof Request) return input.url
+  if (input instanceof URL) return input.href
+  return input
+}
+
 type Handler = (url: URL) => Response | Promise<Response>
 
 /**
@@ -11,8 +17,7 @@ export function mockApi(handlers: Record<string, Handler>): URL[] {
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
-      const raw = input instanceof Request ? input.url : input instanceof URL ? input.href : input
-      const url = new URL(raw, 'http://test')
+      const url = new URL(requestUrl(input), 'https://test')
       requested.push(url)
       const handler = handlers[url.pathname]
       if (handler) return Promise.resolve(handler(url))

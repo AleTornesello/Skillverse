@@ -119,20 +119,24 @@ class IndexerService:
     async def discover_repositories(self) -> list[str]:
         """Public repositories matching any configured code search query, in discovery order."""
         found: dict[str, None] = {}
-        max_pages = min(self._options.search_max_pages, _SEARCH_MAX_PAGES)
         for query in self._options.queries:
-            for page in range(1, max_pages + 1):
-                result = await self._github.search_code(
-                    query, page=page, per_page=_SEARCH_PAGE_SIZE
-                )
-                for item in result.items:
-                    if not item.repository.private:
-                        found.setdefault(item.repository.full_name, None)
-                if len(found) >= self._options.max_repositories:
-                    return list(found)[: self._options.max_repositories]
-                if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
-                    break
-        return list(found)
+            await self._search_query(query, found)
+            if len(found) >= self._options.max_repositories:
+                break
+        return list(found)[: self._options.max_repositories]
+
+    async def _search_query(self, query: str, found: dict[str, None]) -> None:
+        """Add the public repositories matching `query` to `found`, page by page."""
+        max_pages = min(self._options.search_max_pages, _SEARCH_MAX_PAGES)
+        for page in range(1, max_pages + 1):
+            result = await self._github.search_code(query, page=page, per_page=_SEARCH_PAGE_SIZE)
+            for item in result.items:
+                if not item.repository.private:
+                    found.setdefault(item.repository.full_name, None)
+            if len(found) >= self._options.max_repositories:
+                return
+            if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
+                return
 
     async def index_repository(self, full_name: str, *, force: bool = False) -> RepositoryResult:
         repo = await self._github.get_repository(full_name)

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
 from app.api.router import API_PREFIX, api_router
+from app.api.web import create_web_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.client import create_client, get_database
@@ -39,6 +40,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     register_exception_handlers(app)
     app.include_router(api_router)
+
+    # Registered last: its catch-all route must not shadow the API routes.
+    if settings.web_dist_dir is not None:
+        app.include_router(create_web_router(settings.web_dist_dir))
 
     return app
 

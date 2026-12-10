@@ -135,5 +135,12 @@ describe('RepositoryPage', () => {
     ).toHaveAttribute('href', variants[1]?.html_url)
     const nav = screen.getByRole('navigation', { name: 'Agents in this project' })
     expect(within(nav).getAllByRole('link')).toHaveLength(1)
+    // One chip per file found; files without an identified model show a question mark.
+    const chips = within(nav).getAllByRole('img')
+    expect(chips.map((chip) => chip.getAttribute('aria-label'))).toEqual([
+      'Made for: Claude',
+      'Made for: Unspecified model',
+      'Made for: Unspecified model',
+    ])
   })
 })

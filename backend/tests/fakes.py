@@ -113,6 +113,17 @@ class FakeItemRepository:
             )
         return len(changed)
 
+    async def list_names(self) -> list[tuple[str, str, str]]:
+        return [(i, d.name, d.category) for i, d in self.documents.items()]
+
+    async def set_category(self, item_ids: list[str], category: str) -> int:
+        changed = [i for i in item_ids if i in self.documents]
+        for item_id in changed:
+            self.documents[item_id] = self.documents[item_id].model_copy(
+                update={"category": category}
+            )
+        return len(changed)
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         return [(i, d.repo_full_name, d.path) for i, d in self.documents.items()]
 

@@ -1,6 +1,8 @@
 """Data access for indexed skills and agents (`skills` / `agents` collections)."""
 
+import re
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -32,6 +34,8 @@ class ItemSort(StrEnum):
     RELEVANCE = "relevance"
     NAME = "name"
     RECENT = "recent"
+    # Most recently changed on GitHub first; items whose date is unknown come last.
+    UPDATED = "updated"
     CATEGORY = "category"
 
 
@@ -40,6 +44,11 @@ class ItemFilter:
     category: str | None = None
     model_family: ModelFamily | None = None
     repo_full_name: str | None = None
+    # An owner (`acme`) or a full name (`acme/tools`), matched case-insensitively like GitHub.
+    repository: str | None = None
+    # Bounds on `last_activity_at`; items whose date is unknown never match a bound.
+    updated_after: datetime | None = None
+    updated_before: datetime | None = None
     q: str | None = None
 
     def to_query(self) -> MongoDocument:
@@ -51,6 +60,19 @@ class ItemFilter:
             query["model_families"] = self.model_family.value
         if self.repo_full_name is not None:
             query["repo_full_name"] = self.repo_full_name
+        if self.repository:
+            # Anchored, so the `repo_full_name` index bounds the scan; the end anchors the name
+            # (`acme/tools` must not match `acme/tools-extra`) or the owner (`acme/...`).
+            end = "$" if "/" in self.repository else "/"
+            pattern = f"^{re.escape(self.repository)}{end}"
+            query["repo_full_name"] = {"$regex": pattern, "$options": "i"}
+        activity: MongoDocument = {}
+        if self.updated_after is not None:
+            activity["$gte"] = self.updated_after
+        if self.updated_before is not None:
+            activity["$lt"] = self.updated_before
+        if activity:
+            query["last_activity_at"] = activity
         if self.q:
             query["$text"] = {"$search": self.q}
         return query
@@ -64,6 +86,22 @@ class StoredVariant:
     repo_full_name: str
     content_hash: str
     variant: ItemVariant
+
+
+@dataclass(frozen=True)
+class FileActivity:
+    """What a rescan needs to know to reuse a file's last commit date instead of fetching it."""
+
+    blob_sha: str | None
+    last_commit_at: datetime | None
+
+
+@dataclass(frozen=True)
+class MissingActivity:
+    """An item whose last commit date has not been fetched yet."""
+
+    item_id: str
+    path: str
 
 
 def _parse_object_id(value: str) -> ObjectId | None:
@@ -84,6 +122,8 @@ def _sort_spec(sort: ItemSort, *, relevance: bool) -> list[tuple[str, int]]:
         return [("category", ASCENDING), ("name", ASCENDING), ("_id", ASCENDING)]
     if sort is ItemSort.RECENT:
         return [("indexed_at", DESCENDING), ("_id", ASCENDING)]
+    if sort is ItemSort.UPDATED:
+        return [("last_activity_at", DESCENDING), ("_id", ASCENDING)]
     return [("name", ASCENDING), ("_id", ASCENDING)]
 
 
@@ -167,13 +207,11 @@ class ItemRepository:
         return CatalogItemRead.model_validate(_with_id(document, self._kind))
 
     async def category_counts(
-        self, model_family: ModelFamily | None, *, skip: int, limit: int
+        self, item_filter: ItemFilter, *, skip: int, limit: int
     ) -> tuple[list[tuple[str, int]], int]:
-        match: MongoDocument = {"is_primary": True}
-        if model_family is not None:
-            match["model_families"] = model_family.value
+        """Categories holding at least one item that matches the filter, with how many."""
         pipeline: list[MongoDocument] = [
-            {"$match": match},
+            {"$match": item_filter.to_query()},
             {"$group": {"_id": "$category", "count": {"$sum": 1}}},
             {"$sort": {"_id": 1}},
             {
@@ -238,6 +276,36 @@ class ItemRepository:
         )
         return result.modified_count
 
+    async def file_activity(self, repo_full_name: str) -> dict[str, FileActivity]:
+        """Per path, the stored blob id and last commit date of a repository's items."""
+        cursor = self._collection.find(
+            {"repo_full_name": repo_full_name}, {"path": 1, "blob_sha": 1, "last_commit_at": 1}
+        )
+        return {
+            str(doc["path"]): FileActivity(
+                blob_sha=doc.get("blob_sha"), last_commit_at=doc.get("last_commit_at")
+            )
+            async for doc in cursor
+        }
+
+    async def list_missing_activity(self, repo_full_name: str) -> list[MissingActivity]:
+        """Items of a repository whose last commit date is unknown (e.g. indexed before it was
+        stored), so a scan can fill it in without re-indexing the repository."""
+        cursor = self._collection.find(
+            {"repo_full_name": repo_full_name, "last_commit_at": None},
+            {"path": 1},
+        )
+        return [
+            MissingActivity(item_id=str(doc["_id"]), path=str(doc["path"])) async for doc in cursor
+        ]
+
+    async def set_last_commit_at(self, item_id: str, last_commit_at: datetime) -> None:
+        object_id = _parse_object_id(item_id)
+        if object_id is not None:
+            await self._collection.update_one(
+                {"_id": object_id}, {"$set": {"last_commit_at": last_commit_at}}
+            )
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         """`(id, repo_full_name, path)` of every item, for clean-ups done outside MongoDB."""
         cursor = self._collection.find({}, {"repo_full_name": 1, "path": 1})
@@ -262,7 +330,7 @@ class ItemRepository:
         """Every stored copy, of one repository or of all of them."""
         query: MongoDocument = {} if repo_full_name is None else {"repo_full_name": repo_full_name}
         projection = {"content_hash": 1, "path": 1, "html_url": 1, "tool": 1}
-        projection |= {"model_family": 1, "model": 1, "repo_full_name": 1}
+        projection |= {"model_family": 1, "model": 1, "repo_full_name": 1, "last_commit_at": 1}
         cursor = self._collection.find(query, projection).sort("_id", ASCENDING)
         return [
             StoredVariant(

@@ -5,7 +5,7 @@ are covered against MongoDB in `test_repositories_mongo.py`.
 """
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from app.models.catalog import (
@@ -21,7 +21,35 @@ from app.models.catalog import (
     Tool,
 )
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
-from app.repositories.items import ItemFilter, ItemSort, StoredVariant
+from app.repositories.items import (
+    FileActivity,
+    ItemFilter,
+    ItemSort,
+    MissingActivity,
+    StoredVariant,
+)
+
+_NO_DATE = datetime.min.replace(tzinfo=UTC)
+
+
+def _in_repository(repository: str, repo_full_name: str) -> bool:
+    if "/" in repository:
+        return repo_full_name.lower() == repository.lower()
+    return repo_full_name.lower().startswith(f"{repository.lower()}/")
+
+
+def _matches(f: ItemFilter, doc: CatalogItemDocument) -> bool:
+    activity = doc.last_activity_at
+    return (
+        doc.is_primary
+        and (f.category is None or doc.category == f.category)
+        and (f.model_family is None or f.model_family in doc.model_families)
+        and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
+        and (not f.repository or _in_repository(f.repository, doc.repo_full_name))
+        and (f.updated_after is None or (activity is not None and activity >= f.updated_after))
+        and (f.updated_before is None or (activity is not None and activity < f.updated_before))
+        and (not f.q or f.q.lower() in f"{doc.name} {doc.description}".lower())
+    )
 
 
 class FakeItemRepository:
@@ -49,21 +77,14 @@ class FakeItemRepository:
         limit: int,
         per_repo: int | None = None,
     ) -> tuple[list[CatalogItemSummary], int]:
-        def matches(doc: CatalogItemDocument) -> bool:
-            f = item_filter
-            return (
-                doc.is_primary
-                and (f.category is None or doc.category == f.category)
-                and (f.model_family is None or f.model_family in doc.model_families)
-                and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
-                and (not f.q or f.q.lower() in f"{doc.name} {doc.description}".lower())
-            )
-
-        ids = [item_id for item_id, doc in self.documents.items() if matches(doc)]
+        ids = [item_id for item_id, doc in self.documents.items() if _matches(item_filter, doc)]
         if sort is ItemSort.CATEGORY:
             ids.sort(key=lambda i: (self.documents[i].category, self.documents[i].name))
         elif sort is ItemSort.RECENT:
             ids.sort(key=lambda i: self.documents[i].indexed_at, reverse=True)
+        elif sort is ItemSort.UPDATED:
+            # Unknown dates last, like MongoDB sorts nulls in a descending sort.
+            ids.sort(key=lambda i: self.documents[i].last_activity_at or _NO_DATE, reverse=True)
         else:
             ids.sort(key=lambda i: self.documents[i].name)
         if per_repo is not None:
@@ -81,11 +102,11 @@ class FakeItemRepository:
         return self._read(item_id) if item_id in self.documents else None
 
     async def category_counts(
-        self, model_family: ModelFamily | None, *, skip: int, limit: int
+        self, item_filter: ItemFilter, *, skip: int, limit: int
     ) -> tuple[list[tuple[str, int]], int]:
         counts: dict[str, int] = {}
         for doc in self.documents.values():
-            if doc.is_primary and (model_family is None or model_family in doc.model_families):
+            if _matches(item_filter, doc):
                 counts[doc.category] = counts.get(doc.category, 0) + 1
         rows = sorted(counts.items())
         return rows[skip : skip + limit], len(rows)
@@ -138,6 +159,26 @@ class FakeItemRepository:
             )
         return len(changed)
 
+    async def file_activity(self, repo_full_name: str) -> dict[str, FileActivity]:
+        return {
+            d.path: FileActivity(blob_sha=d.blob_sha, last_commit_at=d.last_commit_at)
+            for d in self.documents.values()
+            if d.repo_full_name == repo_full_name
+        }
+
+    async def list_missing_activity(self, repo_full_name: str) -> list[MissingActivity]:
+        return [
+            MissingActivity(item_id=i, path=d.path)
+            for i, d in self.documents.items()
+            if d.repo_full_name == repo_full_name and d.last_commit_at is None
+        ]
+
+    async def set_last_commit_at(self, item_id: str, last_commit_at: datetime) -> None:
+        if item_id in self.documents:
+            self.documents[item_id] = self.documents[item_id].model_copy(
+                update={"last_commit_at": last_commit_at}
+            )
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         return [(i, d.repo_full_name, d.path) for i, d in self.documents.items()]
 
@@ -171,6 +212,7 @@ class FakeItemRepository:
                     "is_primary": group.is_primary,
                     "variants": group.variants,
                     "model_families": group.model_families,
+                    "last_activity_at": group.last_activity_at,
                 }
             )
 

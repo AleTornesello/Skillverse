@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { CatalogItemSummary } from '../api/catalog'
 import { repositoryUrl } from '../lib/catalog'
 import { ModelBadges } from './ModelBadges'
+import { StaleNotice } from './StaleNotice'
 
 export function ItemCard({ item }: Readonly<{ item: CatalogItemSummary }>) {
   return (
@@ -14,7 +15,10 @@ export function ItemCard({ item }: Readonly<{ item: CatalogItemSummary }>) {
       </h3>
       <p className="card__repo">{item.repo_full_name}</p>
       {item.description && <p className="card__description">{item.description}</p>}
-      <ModelBadges {...item} />
+      <div className="card__chips">
+        <ModelBadges {...item} />
+        <StaleNotice lastActivityAt={item.last_activity_at} variant="badge" />
+      </div>
     </article>
   )
 }

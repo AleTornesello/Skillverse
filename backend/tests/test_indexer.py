@@ -1,3 +1,4 @@
+import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -66,7 +67,17 @@ def mock_search(*repos: tuple[str, bool], total: int | None = None) -> respx.Rou
     )
 
 
-def mock_repository(full_name: str, sha: str, files: dict[str, str]) -> None:
+DEFAULT_COMMIT_DATE = "2026-11-01T10:00:00Z"
+
+
+def blob_sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:40]
+
+
+def mock_repository(
+    full_name: str, sha: str, files: dict[str, str], dates: dict[str, str] | None = None
+) -> respx.Route:
+    """Mock a repository at commit `sha`; returns the route of the last-commit lookups."""
     owner, name = full_name.split("/")
     respx.get(f"{BASE}/repos/{full_name}").mock(
         return_value=httpx.Response(
@@ -87,7 +98,10 @@ def mock_repository(full_name: str, sha: str, files: dict[str, str]) -> None:
     respx.get(f"{BASE}/repos/{full_name}/branches/main").mock(
         return_value=httpx.Response(200, json={"name": "main", "commit": {"sha": sha}})
     )
-    tree = [{"path": path, "type": "blob", "size": len(text)} for path, text in files.items()]
+    tree: list[dict[str, Any]] = [
+        {"path": path, "type": "blob", "sha": blob_sha(text), "size": len(text)}
+        for path, text in files.items()
+    ]
     tree.append({"path": ".claude/agents", "type": "tree"})
     respx.get(f"{BASE}/repos/{full_name}/git/trees/{sha}").mock(
         return_value=httpx.Response(200, json={"sha": sha, "tree": tree})
@@ -96,6 +110,13 @@ def mock_repository(full_name: str, sha: str, files: dict[str, str]) -> None:
         respx.get(f"{BASE}/repos/{full_name}/contents/{path}").mock(
             return_value=httpx.Response(200, text=text)
         )
+
+    def last_commit(request: httpx.Request) -> httpx.Response:
+        date = (dates or {}).get(request.url.params["path"], DEFAULT_COMMIT_DATE)
+        commit = {"sha": "c1", "commit": {"committer": {"date": date}}}
+        return httpx.Response(200, json=[commit])
+
+    return respx.get(f"{BASE}/repos/{full_name}/commits").mock(side_effect=last_commit)
 
 
 @respx.mock
@@ -340,3 +361,101 @@ async def test_deleting_the_primary_copy_promotes_another(world: World) -> None:
     [remaining] = world.items[ItemKind.SKILL].documents.values()
     assert remaining.is_primary
     assert [v.path for v in remaining.variants] == [".cursor/skills/pdf/SKILL.md"]
+
+
+@respx.mock
+async def test_scan_stores_each_file_last_commit_date(world: World) -> None:
+    mock_search(("acme/tools", False))
+    route = mock_repository(
+        "acme/tools",
+        "sha1",
+        {"skills/pdf/SKILL.md": SKILL},
+        dates={"skills/pdf/SKILL.md": "2026-03-04T05:06:07Z"},
+    )
+
+    await world.indexer().run()
+
+    [skill] = world.items[ItemKind.SKILL].documents.values()
+    expected = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
+    assert skill.last_commit_at == expected
+    assert skill.last_activity_at == expected
+    assert skill.blob_sha == blob_sha(SKILL)
+    assert route.calls.last.request.url.params["sha"] == "sha1"
+    assert route.calls.last.request.url.params["per_page"] == "1"
+
+
+@respx.mock
+async def test_rescan_fetches_dates_only_for_new_or_changed_files(world: World) -> None:
+    mock_search(("acme/tools", False))
+    csv = SKILL.replace("Use pypdf.", "Use csv.")
+    mock_repository(
+        "acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL, "skills/csv/SKILL.md": csv}
+    )
+    await world.indexer().run()
+
+    route = mock_repository(
+        "acme/tools",
+        "sha2",
+        {
+            "skills/pdf/SKILL.md": SKILL,  # unchanged: its date is reused
+            "skills/csv/SKILL.md": csv + " Now with headers.",  # changed
+            "skills/new/SKILL.md": SKILL.replace("name: pdf", "name: new"),  # new
+        },
+    )
+    route.reset()
+    await world.indexer().run()
+
+    fetched = sorted(call.request.url.params["path"] for call in route.calls)
+    assert fetched == ["skills/csv/SKILL.md", "skills/new/SKILL.md"]
+    assert all(d.last_commit_at for d in world.items[ItemKind.SKILL].documents.values())
+
+
+@respx.mock
+async def test_grouped_item_is_as_recent_as_its_newest_copy(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {".claude/skills/pdf/SKILL.md": SKILL, ".cursor/skills/pdf/SKILL.md": SKILL},
+        dates={
+            ".claude/skills/pdf/SKILL.md": "2025-01-01T00:00:00Z",
+            ".cursor/skills/pdf/SKILL.md": "2026-10-01T00:00:00Z",
+        },
+    )
+
+    await world.indexer(queries=["filename:SKILL.md"]).run()
+
+    [item], _ = await world.items[ItemKind.SKILL].find(
+        ItemFilter(), sort=ItemSort.NAME, skip=0, limit=10
+    )
+    assert item.last_activity_at == datetime(2026, 10, 1, tzinfo=UTC)
+    assert [v.last_commit_at for v in item.variants] == [
+        datetime(2025, 1, 1, tzinfo=UTC),
+        datetime(2026, 10, 1, tzinfo=UTC),
+    ]
+
+
+@respx.mock
+async def test_unchanged_repository_backfills_missing_dates(world: World) -> None:
+    mock_search(("acme/tools", False))
+    route = mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    await world.indexer().run()
+    skills = world.items[ItemKind.SKILL]
+    # An item indexed before last activity was stored.
+    [(item_id, skill)] = skills.documents.items()
+    skills.documents[item_id] = skill.model_copy(
+        update={"last_commit_at": None, "last_activity_at": None, "blob_sha": None}
+    )
+    tree_route = respx.get(f"{BASE}/repos/acme/tools/git/trees/sha1")
+    trees_before, commits_before = tree_route.call_count, route.call_count
+
+    await world.indexer().run()
+
+    assert tree_route.call_count == trees_before  # not re-indexed
+    assert route.call_count == commits_before + 1
+    backfilled = skills.documents[item_id]
+    assert backfilled.last_commit_at == datetime(2026, 11, 1, 10, tzinfo=UTC)
+    assert backfilled.last_activity_at == backfilled.last_commit_at
+
+    await world.indexer().run()
+    assert route.call_count == commits_before + 1  # nothing left to backfill

@@ -15,6 +15,7 @@ export function summary(overrides: Partial<CatalogItemSummary> = {}): CatalogIte
     path: '.claude/agents/bug-hunter.md',
     html_url: 'https://github.com/acme/tools/blob/sha/.claude/agents/bug-hunter.md',
     indexed_at: '2026-12-01T00:00:00Z',
+    last_activity_at: null,
     model_families: [overrides.model_family ?? 'claude'],
     variants: [],
     ...overrides,

@@ -26,6 +26,7 @@ export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {
   cursor: 'Cursor',
   opencode: 'opencode',
   qoder: 'Qoder',
+  antigravity: 'Antigravity',
   unknown: 'Unspecified model',
 }
 
@@ -43,6 +44,7 @@ export const TOOL_LABELS: Record<Tool, string> = {
   cursor: 'Cursor',
   opencode: 'opencode',
   qoder: 'Qoder',
+  antigravity: 'Google Antigravity',
   windsurf: 'Windsurf',
   unknown: 'Unknown tool',
 }

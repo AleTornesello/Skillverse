@@ -7,6 +7,8 @@ interface QueryStateProps {
   error: Error | null
   isEmpty?: boolean
   loadingLabel?: string
+  /** Shown instead of the loading label, e.g. placeholders shaped like the content. */
+  skeleton?: ReactNode
   emptyLabel?: ReactNode
   children: ReactNode
 }
@@ -17,10 +19,12 @@ export function QueryState({
   error,
   isEmpty = false,
   loadingLabel = 'Loading…',
+  skeleton,
   emptyLabel = 'Nothing here yet.',
   children,
 }: Readonly<QueryStateProps>) {
   if (isPending) {
+    if (skeleton !== undefined) return <>{skeleton}</>
     return <output className="state">{loadingLabel}</output>
   }
   if (error) {

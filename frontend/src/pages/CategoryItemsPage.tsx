@@ -1,17 +1,16 @@
-import { Navigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useParams } from 'react-router'
 
 import { useItems } from '../api/catalog'
 import { BrowseHeader } from '../components/BrowseHeader'
+import { CardGridSkeleton } from '../components/CardGridSkeleton'
 import { ItemCard } from '../components/ItemCard'
 import { Pagination } from '../components/Pagination'
 import { QueryState } from '../components/QueryState'
-import {
-  categoryLabel,
-  KIND_LABELS,
-  kindFromPath,
-  parseModelFamily,
-  PATH_BY_KIND,
-} from '../lib/catalog'
+import { BrowseToolbar } from '../features/browse/BrowseToolbar'
+import { SortSelect } from '../features/browse/SortSelect'
+import { useBrowseFilters } from '../features/browse/useBrowseFilters'
+import { categoryLabel, KIND_LABELS, kindFromPath, PATH_BY_KIND } from '../lib/catalog'
+import { effectiveSort, filtersQuery, hasCriteria, toQueryFilters } from '../lib/filters'
 
 const PAGE_SIZE = 24
 /** Items of one repository before others get a turn, so a large repository can't fill a page. */
@@ -21,52 +20,71 @@ const PER_REPO = 2
 export function CategoryItemsPage() {
   const { kind: kindParam, category = '' } = useParams()
   const kind = kindFromPath(kindParam)
-  const [searchParams, setSearchParams] = useSearchParams()
-  const modelFamily = parseModelFamily(searchParams.get('model'))
-  const page = Math.max(1, Number(searchParams.get('page')) || 1)
+  const { filters, page, update, setPage, clearAll } = useBrowseFilters()
+  const sort = effectiveSort(filters)
   const items = useItems({
     kind: kind ?? 'skill',
     category,
-    modelFamily,
+    ...toQueryFilters(filters),
+    sort,
     page,
     pageSize: PAGE_SIZE,
-    perRepo: PER_REPO,
+    // Spreading only suits the default name order: it would reshuffle a ranking or a date order.
+    perRepo: sort === 'name' ? PER_REPO : undefined,
   })
 
   if (kind === undefined) return <Navigate to="/" replace />
   const labels = KIND_LABELS[kind]
+  const plural = labels.plural.toLowerCase()
   const title = categoryLabel(category)
-  const kindUrl = PATH_BY_KIND[kind] + (modelFamily ? `?model=${modelFamily}` : '')
-
-  const update = (next: { model?: string; page?: number }) => {
-    const params: Record<string, string> = {}
-    const model = 'model' in next ? next.model : modelFamily
-    if (model) params.model = model
-    if (next.page && next.page > 1) params.page = String(next.page)
-    setSearchParams(params)
-  }
 
   return (
     <main className="page">
       <BrowseHeader
         crumbs={[
           { label: 'Home', to: '/' },
-          { label: labels.plural, to: `/${kindUrl}` },
+          { label: labels.plural, to: `/${PATH_BY_KIND[kind]}${filtersQuery(filters)}` },
           { label: title },
         ]}
-        title={`${title} ${labels.plural.toLowerCase()}`}
-        modelFamily={modelFamily}
-        onModelFamilyChange={(value) => {
-          update({ model: value })
-        }}
+        title={`${title} ${plural}`}
       />
+      <BrowseToolbar
+        searchLabel={`Search ${title} ${plural}`}
+        searchPlaceholder={`Search ${title} ${plural}`}
+        filters={filters}
+        onChange={update}
+      >
+        <SortSelect
+          filters={filters}
+          onChange={(next) => {
+            update({ sort: next })
+          }}
+        />
+      </BrowseToolbar>
       <QueryState
         isPending={items.isPending}
         error={items.error}
         isEmpty={items.data?.items.length === 0}
-        loadingLabel={`Loading ${labels.plural.toLowerCase()}…`}
-        emptyLabel={`No ${labels.plural.toLowerCase()} in this category.`}
+        loadingLabel={`Loading ${plural}…`}
+        skeleton={<CardGridSkeleton label={`Loading ${plural}…`} count={9} />}
+        emptyLabel={
+          hasCriteria(filters) ? (
+            <>
+              No {plural} in this category match your search.{' '}
+              <button type="button" className="link-button" onClick={clearAll}>
+                Clear search and filters
+              </button>
+            </>
+          ) : (
+            `No ${plural} in this category.`
+          )
+        }
       >
+        {items.data && (
+          <p className="browse-count" aria-live="polite">
+            {items.data.total} {items.data.total === 1 ? labels.singular.toLowerCase() : plural}
+          </p>
+        )}
         <ul className="card-grid">
           {items.data?.items.map((item) => (
             <li key={item.id}>
@@ -79,9 +97,7 @@ export function CategoryItemsPage() {
             page={items.data.page}
             pageSize={items.data.page_size}
             total={items.data.total}
-            onChange={(next) => {
-              update({ page: next })
-            }}
+            onChange={setPage}
           />
         )}
       </QueryState>

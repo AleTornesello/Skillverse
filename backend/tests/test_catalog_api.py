@@ -27,6 +27,7 @@ def item(
     repo: str = "acme/tools",
     family: ModelFamily = ModelFamily.CLAUDE,
     age_days: int = 0,
+    activity_days: int | None = None,
 ) -> CatalogItemDocument:
     path = f"items/{name}.md"
     indexed_at = NOW - timedelta(days=age_days)
@@ -46,6 +47,7 @@ def item(
         html_url=f"https://github.com/{repo}/blob/sha1/{path}",
         content_hash=name,
         model_families=[family],
+        last_activity_at=None if activity_days is None else NOW - timedelta(days=activity_days),
         indexed_at=indexed_at,
         created_at=indexed_at,
         updated_at=indexed_at,
@@ -56,9 +58,9 @@ def item(
 async def data() -> tuple[dict[ItemKind, FakeItemRepository], FakeSourceRepositoryRepository]:
     items = {kind: FakeItemRepository(kind) for kind in ItemKind}
     for doc in [
-        item("zeta-tester"),
-        item("alpha-tester", age_days=3),
-        item("bug-hunter", category="bug-hunting", family=ModelFamily.GPT),
+        item("zeta-tester", activity_days=10),
+        item("alpha-tester", age_days=3, activity_days=400),
+        item("bug-hunter", category="bug-hunting", family=ModelFamily.GPT, activity_days=20),
         item("other-repo-qa", repo="other/repo"),
     ]:
         await items[ItemKind.AGENT].upsert(doc)
@@ -134,6 +136,31 @@ def test_categories_filter_by_model_family(api: TestClient) -> None:
     assert [c["slug"] for c in response.json()["items"]] == ["bug-hunting"]
 
 
+def test_categories_count_only_matching_items(api: TestClient) -> None:
+    response = api.get("/api/v1/categories", params={"kind": "agent", "q": "tester"})
+
+    assert response.status_code == 200
+    assert response.json()["items"] == [{"slug": "qa", "name": "QA", "count": 2}]
+
+
+def test_categories_filter_by_repository_and_activity(api: TestClient) -> None:
+    params = {"kind": "agent", "repository": "acme", "updated_after": "2026-10-01T00:00:00Z"}
+
+    response = api.get("/api/v1/categories", params=params)
+
+    assert [(c["slug"], c["count"]) for c in response.json()["items"]] == [
+        ("bug-hunting", 1),
+        ("qa", 1),
+    ]
+
+
+def test_categories_reject_invalid_repository(api: TestClient) -> None:
+    response = api.get("/api/v1/categories", params={"kind": "agent", "repository": "a b"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
 def test_categories_require_kind(api: TestClient) -> None:
     response = api.get("/api/v1/categories")
 
@@ -164,6 +191,42 @@ def test_list_agents_sorted_by_recent(api: TestClient) -> None:
     response = api.get("/api/v1/agents", params={"category": "qa", "sort": "recent"})
 
     assert names(response.json())[-1] == "alpha-tester"
+
+
+def test_list_agents_sorted_by_last_update(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"sort": "updated"})
+
+    # Unknown dates (other-repo-qa) come last.
+    assert names(response.json()) == ["zeta-tester", "bug-hunter", "alpha-tester", "other-repo-qa"]
+
+
+def test_list_agents_filter_by_repository(api: TestClient) -> None:
+    by_owner = api.get("/api/v1/agents", params={"repository": "OTHER"}).json()
+    by_name = api.get("/api/v1/agents", params={"repository": "acme/tools", "category": "qa"})
+
+    assert names(by_owner) == ["other-repo-qa"]
+    assert names(by_name.json()) == ["alpha-tester", "zeta-tester"]
+
+
+def test_list_agents_filter_by_last_update(api: TestClient) -> None:
+    recent = api.get("/api/v1/agents", params={"updated_after": "2026-11-01T00:00:00Z"})
+    outdated = api.get("/api/v1/agents", params={"updated_before": "2026-07-01T00:00:00Z"})
+
+    assert names(recent.json()) == ["bug-hunter", "zeta-tester"]
+    assert names(outdated.json()) == ["alpha-tester"]
+
+
+def test_list_agents_rejects_invalid_date(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"updated_after": "yesterday"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_list_agents_search_in_a_category(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"q": "zeta", "category": "qa"})
+
+    assert names(response.json()) == ["zeta-tester"]
 
 
 def test_list_agents_spread_across_repositories(api: TestClient) -> None:

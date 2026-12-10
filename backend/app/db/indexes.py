@@ -36,6 +36,11 @@ def _item_indexes() -> list[IndexModel]:
         ),
         IndexModel([("is_primary", ASCENDING), ("name", ASCENDING)]),
         IndexModel([("is_primary", ASCENDING), ("indexed_at", DESCENDING)]),
+        # "Last updated" filter and sort, within a category or across all of them.
+        IndexModel(
+            [("is_primary", ASCENDING), ("category", ASCENDING), ("last_activity_at", DESCENDING)]
+        ),
+        IndexModel([("is_primary", ASCENDING), ("last_activity_at", DESCENDING)]),
         # Full-text search.
         IndexModel(
             [("name", TEXT), ("description", TEXT), ("tags", TEXT)],

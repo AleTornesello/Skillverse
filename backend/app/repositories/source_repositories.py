@@ -15,9 +15,25 @@ class SourceRepositoryRepository:
         document = await self._collection.find_one({"full_name": full_name}, {"_id": 0})
         return None if document is None else RepositoryRead.model_validate(document)
 
-    async def get_commit_sha(self, full_name: str) -> str | None:
-        document = await self._collection.find_one({"full_name": full_name}, {"commit_sha": 1})
-        return None if document is None else str(document["commit_sha"])
+    async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
+        """The commit and scan queries the repository was last indexed with."""
+        document = await self._collection.find_one(
+            {"full_name": full_name}, {"commit_sha": 1, "scan_queries": 1}
+        )
+        if document is None:
+            return None
+        return str(document["commit_sha"]), [str(q) for q in document.get("scan_queries", [])]
+
+    async def update_counts(self, full_name: str, *, skills: int, agents: int) -> None:
+        await self._collection.update_one(
+            {"full_name": full_name},
+            {"$set": {"skills_count": skills, "agents_count": agents}},
+        )
+
+    async def delete_empty(self) -> int:
+        """Remove repositories that no longer contain any skill or agent."""
+        result = await self._collection.delete_many({"skills_count": 0, "agents_count": 0})
+        return result.deleted_count
 
     async def upsert(self, document: RepositoryDocument) -> None:
         fields = document.model_dump(mode="python", exclude={"created_at"})

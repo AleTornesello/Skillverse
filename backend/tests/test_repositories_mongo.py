@@ -14,8 +14,15 @@ from pymongo.errors import PyMongoError
 from app.core.config import Settings
 from app.db.client import MongoDocument
 from app.db.indexes import ensure_indexes
-from app.models.catalog import CatalogItemDocument, ItemKind, ModelFamily, Tool
+from app.models.catalog import (
+    CatalogItemDocument,
+    ItemKind,
+    ModelFamily,
+    RepositoryDocument,
+    Tool,
+)
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
+from app.repositories.source_repositories import SourceRepositoryRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 TEST_DB = "skillverse_test"
@@ -104,3 +111,49 @@ async def test_category_counts_and_stale_removal(db: AsyncDatabase[MongoDocument
     assert await repo.delete_stale("acme/tools", "sha1") == 1
     assert await repo.count_for_repository("acme/tools") == 2
     assert await repo.get("not-an-object-id") is None
+
+
+async def test_list_paths_and_delete_many(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.AGENT)
+    await repo.upsert(doc("a", "qa"))
+    await repo.upsert(doc("b", "qa"))
+
+    paths = await repo.list_paths()
+    assert sorted(path for _, _, path in paths) == ["a.md", "b.md"]
+
+    a_id = next(item_id for item_id, _, path in paths if path == "a.md")
+    assert await repo.delete_many([a_id, "not-an-object-id"]) == 1
+    assert [path for _, _, path in await repo.list_paths()] == ["b.md"]
+
+
+async def test_repository_index_state_and_empty_cleanup(
+    db: AsyncDatabase[MongoDocument],
+) -> None:
+    repos = SourceRepositoryRepository(db)
+    await repos.upsert(
+        RepositoryDocument(
+            full_name="acme/tools",
+            owner="acme",
+            name="tools",
+            description=None,
+            html_url="https://github.com/acme/tools",
+            default_branch="main",
+            stars=1,
+            language=None,
+            topics=[],
+            commit_sha="sha1",
+            scan_queries=["path:.claude/agents"],
+            skills_count=1,
+            agents_count=0,
+            indexed_at=NOW,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+    )
+
+    assert await repos.get_index_state("acme/tools") == ("sha1", ["path:.claude/agents"])
+    assert await repos.get_index_state("acme/missing") is None
+
+    await repos.update_counts("acme/tools", skills=0, agents=0)
+    assert await repos.delete_empty() == 1
+    assert await repos.get("acme/tools") is None

@@ -92,6 +92,13 @@ class FakeItemRepository:
             del self.documents[item_id]
         return len(stale)
 
+    async def list_paths(self) -> list[tuple[str, str, str]]:
+        return [(i, d.repo_full_name, d.path) for i, d in self.documents.items()]
+
+    async def delete_many(self, item_ids: list[str]) -> int:
+        removed = [i for i in item_ids if self.documents.pop(i, None) is not None]
+        return len(removed)
+
     async def count_for_repository(self, repo_full_name: str) -> int:
         return sum(1 for d in self.documents.values() if d.repo_full_name == repo_full_name)
 
@@ -104,9 +111,25 @@ class FakeSourceRepositoryRepository:
         doc = self.documents.get(full_name)
         return None if doc is None else RepositoryRead.model_validate(doc.model_dump())
 
-    async def get_commit_sha(self, full_name: str) -> str | None:
+    async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         doc = self.documents.get(full_name)
-        return None if doc is None else doc.commit_sha
+        return None if doc is None else (doc.commit_sha, list(doc.scan_queries))
+
+    async def update_counts(self, full_name: str, *, skills: int, agents: int) -> None:
+        if full_name in self.documents:
+            self.documents[full_name] = self.documents[full_name].model_copy(
+                update={"skills_count": skills, "agents_count": agents}
+            )
+
+    async def delete_empty(self) -> int:
+        empty = [
+            name
+            for name, doc in self.documents.items()
+            if doc.skills_count == 0 and doc.agents_count == 0
+        ]
+        for name in empty:
+            del self.documents[name]
+        return len(empty)
 
     async def upsert(self, document: RepositoryDocument) -> None:
         self.documents[document.full_name] = document

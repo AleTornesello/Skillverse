@@ -112,6 +112,9 @@ class RepositoryDocument(RepositoryFields):
     """Mongo shape of a document in the `repositories` collection (without `_id`)."""
 
     commit_sha: str
+    # The scan queries the repository was last indexed with: a change re-indexes it even when
+    # its commit is the same. Missing on documents written before it existed (re-indexed).
+    scan_queries: list[str] = Field(default_factory=list)
     skills_count: int
     agents_count: int
     indexed_at: datetime

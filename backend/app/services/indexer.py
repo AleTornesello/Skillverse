@@ -34,6 +34,10 @@ class IndexerOptions:
     search_max_pages: int
     max_repositories: int
     max_file_bytes: int
+    # Wall-clock seconds after which the scan stops starting new repositories and ends as
+    # partial. Lets the scan finish cleanly inside a serverless function's time limit; the next
+    # run skips the repositories that did not change. `None` means no limit.
+    time_budget_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +88,10 @@ class IndexerService:
             full_names = await self.discover_repositories()
             stats.repositories_found = len(full_names)
             for full_name in full_names:
+                if self._budget_exhausted(started_at):
+                    status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
+                    logger.warning("scan stopped by time budget")
+                    break
                 try:
                     result = await self.index_repository(full_name, force=force)
                 except GitHubRateLimitError:
@@ -115,6 +123,12 @@ class IndexerService:
         )
         logger.info("scan finished", extra={"status": status.value, **stats.model_dump()})
         return status
+
+    def _budget_exhausted(self, started_at: datetime) -> bool:
+        budget = self._options.time_budget_seconds
+        if budget is None:
+            return False
+        return (self._clock() - started_at).total_seconds() >= budget
 
     async def discover_repositories(self) -> list[str]:
         """Public repositories matching any configured code search query, in discovery order."""

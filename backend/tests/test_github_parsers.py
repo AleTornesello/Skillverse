@@ -20,6 +20,11 @@ from app.models.catalog import UNCATEGORIZED, ItemKind, ModelFamily, Tool
         (".claude/agents/reviewer.md", Candidate(ItemKind.AGENT, Tool.CLAUDE_CODE)),
         (".github/agents/planner.agent.md", Candidate(ItemKind.AGENT, Tool.GITHUB_COPILOT)),
         ("agents/qa/tester.md", Candidate(ItemKind.AGENT, Tool.UNKNOWN)),
+        (
+            "antigravity/agents/change-expectation-agent.md",
+            Candidate(ItemKind.AGENT, Tool.ANTIGRAVITY),
+        ),
+        (".agent/skills/pdf/SKILL.md", Candidate(ItemKind.SKILL, Tool.ANTIGRAVITY)),
         (".claude/agents/README.md", None),
         ("AGENTS.md", None),
         ("docs/guide.md", None),
@@ -34,6 +39,8 @@ def test_detect_tool_ignores_file_name() -> None:
     assert detect_tool(".codex") == Tool.UNKNOWN
     assert detect_tool("x/.gemini/agents/a.md") == Tool.GEMINI_CLI
     assert detect_tool(".qoder/agents/reviewer.md") == Tool.QODER
+    assert detect_tool("x/.antigravity/skills/a/SKILL.md") == Tool.ANTIGRAVITY
+    assert detect_tool(".agents/skills/a/SKILL.md") == Tool.UNKNOWN
 
 
 @pytest.mark.parametrize(
@@ -52,6 +59,7 @@ def test_detect_tool_ignores_file_name() -> None:
         (None, Tool.CURSOR, ModelFamily.CURSOR),
         ("anthropic/claude-sonnet-4", Tool.OPENCODE, ModelFamily.OPENCODE),
         ("qwen3-coder", Tool.QODER, ModelFamily.QODER),
+        ("gemini-3-pro", Tool.ANTIGRAVITY, ModelFamily.ANTIGRAVITY),
         ("claude-4-sonnet", Tool.CURSOR, ModelFamily.CURSOR),
         ("something-else", Tool.UNKNOWN, ModelFamily.UNKNOWN),
     ],

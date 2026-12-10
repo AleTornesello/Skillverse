@@ -19,13 +19,9 @@ export function QueryState({
   loadingLabel = 'Loading…',
   emptyLabel = 'Nothing here yet.',
   children,
-}: QueryStateProps) {
+}: Readonly<QueryStateProps>) {
   if (isPending) {
-    return (
-      <p className="state" role="status">
-        {loadingLabel}
-      </p>
-    )
+    return <output className="state">{loadingLabel}</output>
   }
   if (error) {
     const message =

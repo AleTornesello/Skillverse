@@ -1,8 +1,8 @@
-import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useParams, useSearchParams } from 'react-router'
 
 import { useItems } from '../api/catalog'
+import { BrowseHeader } from '../components/BrowseHeader'
 import { ItemCard } from '../components/ItemCard'
-import { ModelFamilyFilter } from '../components/ModelFamilyFilter'
 import { Pagination } from '../components/Pagination'
 import { QueryState } from '../components/QueryState'
 import {
@@ -33,6 +33,7 @@ export function CategoryItemsPage() {
   if (kind === undefined) return <Navigate to="/" replace />
   const labels = KIND_LABELS[kind]
   const title = categoryLabel(category)
+  const kindUrl = PATH_BY_KIND[kind] + (modelFamily ? `?model=${modelFamily}` : '')
 
   const update = (next: { model?: string; page?: number }) => {
     const params: Record<string, string> = {}
@@ -44,24 +45,18 @@ export function CategoryItemsPage() {
 
   return (
     <main className="page">
-      <nav aria-label="Breadcrumb" className="breadcrumb">
-        <Link to="/">Home</Link> /{' '}
-        <Link to={`/${PATH_BY_KIND[kind]}${modelFamily ? `?model=${modelFamily}` : ''}`}>
-          {labels.plural}
-        </Link>{' '}
-        / <span aria-current="page">{title}</span>
-      </nav>
-      <div className="page__header">
-        <h1>
-          {title} {labels.plural.toLowerCase()}
-        </h1>
-        <ModelFamilyFilter
-          value={modelFamily}
-          onChange={(value) => {
-            update({ model: value })
-          }}
-        />
-      </div>
+      <BrowseHeader
+        crumbs={[
+          { label: 'Home', to: '/' },
+          { label: labels.plural, to: `/${kindUrl}` },
+          { label: title },
+        ]}
+        title={`${title} ${labels.plural.toLowerCase()}`}
+        modelFamily={modelFamily}
+        onModelFamilyChange={(value) => {
+          update({ model: value })
+        }}
+      />
       <QueryState
         isPending={items.isPending}
         error={items.error}

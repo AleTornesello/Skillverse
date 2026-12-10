@@ -1,7 +1,7 @@
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 
 import { useCategories } from '../api/catalog'
-import { ModelFamilyFilter } from '../components/ModelFamilyFilter'
+import { BrowseHeader } from '../components/BrowseHeader'
 import { QueryState } from '../components/QueryState'
 import { KIND_LABELS, kindFromPath, parseModelFamily, PATH_BY_KIND } from '../lib/catalog'
 
@@ -19,18 +19,14 @@ export function CategoriesPage() {
 
   return (
     <main className="page">
-      <nav aria-label="Breadcrumb" className="breadcrumb">
-        <Link to="/">Home</Link> / <span aria-current="page">{labels.plural}</span>
-      </nav>
-      <div className="page__header">
-        <h1>{labels.plural} by category</h1>
-        <ModelFamilyFilter
-          value={modelFamily}
-          onChange={(value) => {
-            setSearchParams(value ? { model: value } : {})
-          }}
-        />
-      </div>
+      <BrowseHeader
+        crumbs={[{ label: 'Home', to: '/' }, { label: labels.plural }]}
+        title={`${labels.plural} by category`}
+        modelFamily={modelFamily}
+        onModelFamilyChange={(value) => {
+          setSearchParams(value ? { model: value } : {})
+        }}
+      />
       <QueryState
         isPending={categories.isPending}
         error={categories.error}

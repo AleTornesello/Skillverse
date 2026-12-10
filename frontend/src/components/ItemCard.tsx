@@ -4,7 +4,7 @@ import type { CatalogItemSummary } from '../api/catalog'
 import { repositoryUrl } from '../lib/catalog'
 import { ModelBadges } from './ModelBadges'
 
-export function ItemCard({ item }: { item: CatalogItemSummary }) {
+export function ItemCard({ item }: Readonly<{ item: CatalogItemSummary }>) {
   return (
     <article className="card">
       <h3 className="card__title">

@@ -27,8 +27,7 @@ export function RepositoryPage() {
 
   const kindParam = searchParams.get('kind')
   const requestedKind = KINDS.find((kind) => kind === kindParam)
-  const fallbackKind: ItemKind =
-    repository.data && repository.data.agents_count === 0 ? 'skill' : 'agent'
+  const fallbackKind: ItemKind = repository.data?.agents_count === 0 ? 'skill' : 'agent'
   const kind = requestedKind ?? fallbackKind
   const items = useRepositoryItems(fullName, kind)
   const selectedId = searchParams.get('item') ?? items.data?.items[0]?.id

@@ -10,7 +10,11 @@ interface RepositoryItemsNavProps {
 }
 
 /** The other skills/agents of the repository, grouped by category. */
-export function RepositoryItemsNav({ items, selectedId, label }: RepositoryItemsNavProps) {
+export function RepositoryItemsNav({
+  items,
+  selectedId,
+  label,
+}: Readonly<RepositoryItemsNavProps>) {
   return (
     <nav className="repo-nav" aria-label={label}>
       {groupByCategory(items).map((group) => (

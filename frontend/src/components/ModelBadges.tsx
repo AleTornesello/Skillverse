@@ -4,7 +4,7 @@ import { MODEL_FAMILY_LABELS, TOOL_LABELS } from '../lib/catalog'
 type ModelBadgesProps = Pick<CatalogItemSummary, 'model_family' | 'model' | 'tool'>
 
 /** Shows which AI model family (and tool) an item is made for. */
-export function ModelBadges({ model_family, model, tool }: ModelBadgesProps) {
+export function ModelBadges({ model_family, model, tool }: Readonly<ModelBadgesProps>) {
   const modelTitle = model ? `Model: ${model}` : undefined
   return (
     <span className="badges">

@@ -11,7 +11,7 @@ const MarkdownContent = lazy(() =>
 )
 
 /** The full text of one skill or agent, with its metadata. */
-export function ItemDetail({ kind, id }: { kind: ItemKind; id: string }) {
+export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }>) {
   const { data: item, isPending, error } = useItem(kind, id)
   const entries = Object.entries(item?.frontmatter ?? {})
 

@@ -6,10 +6,10 @@ interface ModelFamilyFilterProps {
   onChange: (value: ModelFamily | undefined) => void
 }
 
-export function ModelFamilyFilter({ value, onChange }: ModelFamilyFilterProps) {
+export function ModelFamilyFilter({ value, onChange }: Readonly<ModelFamilyFilterProps>) {
   return (
     <label className="filter">
-      Made for
+      <span>Made for</span>
       <select
         value={value ?? ''}
         onChange={(event) => {

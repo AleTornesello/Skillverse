@@ -5,7 +5,7 @@ interface PaginationProps {
   onChange: (page: number) => void
 }
 
-export function Pagination({ page, pageSize, total, onChange }: PaginationProps) {
+export function Pagination({ page, pageSize, total, onChange }: Readonly<PaginationProps>) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
   if (pages <= 1) return null
   return (

@@ -19,6 +19,14 @@ describe('CategoryItemsPage', () => {
     expect(url?.searchParams.get('category')).toBe('bug-hunting')
   })
 
+  it('asks for results spread across repositories', async () => {
+    const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
+    renderRoute('/agents/categories/bug-hunting')
+
+    await screen.findByRole('link', { name: 'bug-hunter' })
+    expect(requests[0]?.searchParams.get('per_repo')).toBe('2')
+  })
+
   it('pages through the results', async () => {
     const requests = mockApi({
       '/api/v1/agents': (url) =>

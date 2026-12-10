@@ -88,7 +88,7 @@ For now the trigger is a cron job, for example every six hours:
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/v1/categories?kind=agent\|skill` | Categories with item counts |
-| `GET /api/v1/agents`, `GET /api/v1/skills` | Paginated list; filters `category`, `model_family`, `q`; `sort` |
+| `GET /api/v1/agents`, `GET /api/v1/skills` | Paginated list; filters `category`, `model_family`, `q`; `sort`; `per_repo` spreads results so one repository cannot fill a page |
 | `GET /api/v1/agents/{id}`, `GET /api/v1/skills/{id}` | One item with its full text |
 | `GET /api/v1/repositories/{owner}/{name}` | Project detail |
 | `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`) | The project's items, by category |

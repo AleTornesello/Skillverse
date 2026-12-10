@@ -53,9 +53,14 @@ class CatalogService:
         sort: ItemSort,
         page: int,
         page_size: int,
+        per_repo: int | None = None,
     ) -> Page[CatalogItemSummary]:
         items, total = await self._items[kind].find(
-            item_filter, sort=sort, skip=(page - 1) * page_size, limit=page_size
+            item_filter,
+            sort=sort,
+            skip=(page - 1) * page_size,
+            limit=page_size,
+            per_repo=per_repo,
         )
         return Page(items=items, total=total, page=page, page_size=page_size)
 

@@ -477,6 +477,8 @@ export interface operations {
                 category?: string | null;
                 model_family?: components["schemas"]["ModelFamily"] | null;
                 sort?: components["schemas"]["ItemListSort"];
+                /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
+                per_repo?: number | null;
                 /** @description 1-based page number */
                 page?: number;
                 page_size?: number;
@@ -555,6 +557,8 @@ export interface operations {
                 category?: string | null;
                 model_family?: components["schemas"]["ModelFamily"] | null;
                 sort?: components["schemas"]["ItemListSort"];
+                /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
+                per_repo?: number | null;
                 /** @description 1-based page number */
                 page?: number;
                 page_size?: number;

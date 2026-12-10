@@ -52,11 +52,13 @@ export interface ItemListParams {
   modelFamily?: ModelFamily
   page: number
   pageSize: number
+  /** Most items of one repository per round of results; omit for plain sort order. */
+  perRepo?: number
 }
 
-export function useItems({ kind, category, modelFamily, page, pageSize }: ItemListParams) {
+export function useItems({ kind, category, modelFamily, page, pageSize, perRepo }: ItemListParams) {
   return useQuery({
-    queryKey: ['items', kind, { category, modelFamily, page, pageSize }],
+    queryKey: ['items', kind, { category, modelFamily, page, pageSize, perRepo }],
     queryFn: ({ signal }) =>
       apiGet<ItemPage>(
         `/api/v1/${PLURAL[kind]}${query({
@@ -64,6 +66,7 @@ export function useItems({ kind, category, modelFamily, page, pageSize }: ItemLi
           model_family: modelFamily,
           page,
           page_size: pageSize,
+          per_repo: perRepo,
         })}`,
         signal,
       ),

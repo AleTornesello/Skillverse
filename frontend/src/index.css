@@ -359,6 +359,12 @@
   line-height: 1;
 }
 
+.model-chip[data-family='opencode'] .model-chip__logo--monogram {
+  width: auto;
+  font-size: 0.5625rem;
+  letter-spacing: -0.02em;
+}
+
 .model-chip[data-family='claude'] {
   --chip-color: var(--model-claude);
 }
@@ -389,7 +395,8 @@
 
 .model-chip[data-family='grok'],
 .model-chip[data-family='copilot'],
-.model-chip[data-family='cursor'] {
+.model-chip[data-family='cursor'],
+.model-chip[data-family='opencode'] {
   --chip-color: var(--color-text);
 }
 

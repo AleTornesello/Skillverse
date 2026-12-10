@@ -1,6 +1,6 @@
 // Logo paths from Simple Icons (https://simpleicons.org, CC0 1.0). The marks are
 // trademarks of their owners and are used only to say which model an item targets.
-// GPT and Grok have no Simple Icons mark, so they use a monogram instead.
+// GPT and Grok have no Simple Icons mark, so they use a monogram instead, as does opencode.
 
 import type { ModelFamily } from '../api/catalog'
 
@@ -25,5 +25,6 @@ export const MODEL_LOGO_PATHS: Partial<Record<ModelFamily, string>> = {
 export const MODEL_MONOGRAMS: Partial<Record<ModelFamily, string>> = {
   gpt: 'G',
   grok: 'X',
+  opencode: 'OC',
   unknown: '?',
 }

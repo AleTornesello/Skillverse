@@ -24,6 +24,7 @@ export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {
   grok: 'Grok',
   copilot: 'Copilot',
   cursor: 'Cursor',
+  opencode: 'opencode',
   unknown: 'Unspecified model',
 }
 

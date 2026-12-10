@@ -20,6 +20,7 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY backend/app ./app
+COPY backend/migrations ./migrations
 COPY --from=web /web/dist ./web
 
 RUN useradd --system --no-create-home skillverse

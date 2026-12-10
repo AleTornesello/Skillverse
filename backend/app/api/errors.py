@@ -5,11 +5,20 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.core.errors import DomainError, NotFoundError
+from app.core.errors import (
+    DomainError,
+    NotFoundError,
+    ScanFailedError,
+    ScanNotConfiguredError,
+    UnauthorizedError,
+)
 from app.models.errors import ErrorDetail, ErrorResponse
 
 _DOMAIN_STATUS: dict[type[DomainError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
+    UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
+    ScanFailedError: status.HTTP_502_BAD_GATEWAY,
+    ScanNotConfiguredError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 _HTTP_CODES: dict[int, str] = {

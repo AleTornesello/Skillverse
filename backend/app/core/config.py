@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # serve the web app; in development the Vite dev server serves it instead.
     web_dist_dir: Path | None = None
 
+    # Shared secret for `POST /api/v1/index-jobs` (sent by Vercel schedules as a bearer token).
+    # When unset, scans cannot be started over HTTP.
+    cron_secret: SecretStr | None = None
+
     # GitHub scanner. A token is required: the code search API rejects anonymous calls.
     github_token: SecretStr | None = None
     github_api_url: str = "https://api.github.com"

@@ -5,6 +5,7 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.core.config import Settings
 from app.db.client import MongoDocument
 from app.models.catalog import ItemKind
 from app.repositories.items import ItemRepository
@@ -14,6 +15,14 @@ from app.services.catalog import CatalogService
 
 def get_db(request: Request) -> AsyncDatabase[MongoDocument]:
     return cast(AsyncDatabase[MongoDocument], request.app.state.db)
+
+
+def get_settings(request: Request) -> Settings:
+    return cast(Settings, request.app.state.settings)
+
+
+DatabaseDep = Annotated[AsyncDatabase[MongoDocument], Depends(get_db)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 def get_catalog_service(

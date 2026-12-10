@@ -1,10 +1,16 @@
 """Name-based categories, checked against names taken from the production catalog."""
 
+from datetime import UTC, datetime
+
 import pytest
 
-from app.models.catalog import UNCATEGORIZED
+from app.models.catalog import UNCATEGORIZED, CatalogItemDocument, ItemKind, ModelFamily, Tool
 from app.services.catalog import category_display_name
 from app.services.categories import CATEGORIES, CATEGORY_SLUGS, categorize, scores, tokenize
+from app.services.category_refresh import refresh_categories
+from tests.fakes import FakeItemRepository
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -139,3 +145,39 @@ def test_taxonomy_is_consistent() -> None:
 )
 def test_category_slugs_have_readable_names(slug: str, label: str) -> None:
     assert category_display_name(slug) == label
+
+
+def stored_skill(name: str, category: str) -> CatalogItemDocument:
+    path = f"skills/{name}/SKILL.md"
+    return CatalogItemDocument(
+        name=name,
+        description="",
+        category=category,
+        tags=[],
+        tool=Tool.UNKNOWN,
+        model_family=ModelFamily.UNKNOWN,
+        model=None,
+        frontmatter={},
+        body=name,
+        repo_full_name="acme/tools",
+        path=path,
+        commit_sha="sha1",
+        html_url=f"https://github.com/acme/tools/blob/sha1/{path}",
+        content_hash=name,
+        indexed_at=NOW,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+async def test_refresh_recategorizes_stored_items_by_name() -> None:
+    repos = {kind: FakeItemRepository(kind) for kind in ItemKind}
+    skills = repos[ItemKind.SKILL]
+    await skills.upsert(stored_skill("pdf", "documents"))
+    await skills.upsert(stored_skill("atlas", "qa"))
+    await skills.upsert(stored_skill("tdd", "testing"))
+
+    await refresh_categories(repos)
+
+    by_name = {doc.name: doc.category for doc in skills.documents.values()}
+    assert by_name == {"pdf": "productivity", "atlas": UNCATEGORIZED, "tdd": "testing"}

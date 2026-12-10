@@ -221,6 +221,23 @@ class ItemRepository:
         )
         return result.modified_count
 
+    async def list_names(self) -> list[tuple[str, str, str]]:
+        """`(id, name, category)` of every item, to re-derive categories from names."""
+        cursor = self._collection.find({}, {"name": 1, "category": 1})
+        return [
+            (str(doc["_id"]), str(doc["name"]), str(doc.get("category", "")))
+            async for doc in cursor
+        ]
+
+    async def set_category(self, item_ids: list[str], category: str) -> int:
+        object_ids = [oid for oid in map(_parse_object_id, item_ids) if oid is not None]
+        if not object_ids:
+            return 0
+        result = await self._collection.update_many(
+            {"_id": {"$in": object_ids}}, {"$set": {"category": category}}
+        )
+        return result.modified_count
+
     async def list_paths(self) -> list[tuple[str, str, str]]:
         """`(id, repo_full_name, path)` of every item, for clean-ups done outside MongoDB."""
         cursor = self._collection.find({}, {"repo_full_name": 1, "path": 1})

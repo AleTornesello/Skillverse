@@ -55,13 +55,18 @@ The same definition is often committed once per tool (`.claude/skills/x/SKILL.md
 the same name and body are listed as **one** item: the API returns its `variants` (every file,
 with its tool and link) and the `model_families` it targets across them.
 
-For each item it stores the full text, the frontmatter, the category (frontmatter `category`,
-otherwise `uncategorized`), the tool it is written for (from the directory: `.claude` → Claude
+For each item it stores the full text, the frontmatter, the category, the tool it is written for (from the directory: `.claude` → Claude
 Code, `.github` → GitHub Copilot, `.codex` → Codex, …) and the AI model family it targets (Claude,
 GPT, Gemini, DeepSeek, Qwen, Llama, Mistral, Grok), inferred from the frontmatter `model` field or
 else from the tool. Everything under a `.github/` folder is marked as GitHub Copilot (model family
 `copilot`), everything under `.cursor/` as Cursor (`cursor`), everything under `.opencode/` as
 opencode (`opencode`) and everything under `.qoder/` as Qoder (`qoder`), whatever model it names.
+The category comes from the item's **name** alone, so every item lands in one fixed set of
+categories (`testing`, `security`, `frontend`, `agent-workflows`, …; see
+`backend/app/services/categories.py`). The name is split into words (any casing; common Italian,
+Spanish, Portuguese and Turkish words are translated) and matched against each category's
+keywords. When no category clearly wins, the item stays `uncategorized` rather than being guessed.
+A `category:` key in the frontmatter is kept in `frontmatter` but no longer decides the category.
 Repositories whose head commit has not changed since the last scan are skipped, and items whose file was deleted are removed. Every run is recorded in `index_jobs`.
 
 Code search requires a GitHub token (`GITHUB_TOKEN`, no scopes needed). Run one scan with:

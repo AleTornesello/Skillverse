@@ -2,7 +2,9 @@ import { Link } from 'react-router'
 
 import type { CatalogItemSummary } from '../../api/catalog'
 import { ModelChipStack } from '../../components/ModelChipStack'
+import { WarningIcon } from '../../components/WarningIcon'
 import { categoryLabel, groupByCategory, repositoryUrl } from '../../lib/catalog'
+import { itemWarnings } from '../../lib/warnings'
 
 interface RepositoryItemsNavProps {
   items: CatalogItemSummary[]
@@ -30,6 +32,7 @@ export function RepositoryItemsNav({
                   replace
                 >
                   <span className="repo-nav__name">{item.name}</span>
+                  {itemWarnings(item).length > 0 && <WarningIcon label="Has warnings" />}
                   <ModelChipStack
                     chips={
                       item.variants.length > 0

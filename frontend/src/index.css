@@ -572,6 +572,12 @@
 
 .repo-nav__name {
   min-width: 0;
+  margin-right: auto;
+}
+
+.warning-icon {
+  flex: none;
+  color: var(--color-warning);
 }
 
 .repo-nav a:hover {

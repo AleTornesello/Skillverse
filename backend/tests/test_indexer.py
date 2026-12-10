@@ -33,7 +33,7 @@ class World:
 
         http = GitHubClient.create_http_client(BASE, "token")
         defaults: dict[str, Any] = {
-            "queries": ["path:.claude/agents"],
+            "queries": ["path:.claude/agents", "filename:SKILL.md"],
             "search_max_pages": 3,
             "max_repositories": 50,
             "max_file_bytes": 1_000,
@@ -148,7 +148,9 @@ async def test_discovery_deduplicates_and_caps(world: World) -> None:
 async def test_discovery_pages_until_results_run_out(world: World) -> None:
     route = mock_search(("a/one", False), total=250)
 
-    await world.indexer(search_max_pages=10).discover_repositories()
+    await world.indexer(
+        queries=["path:.claude/agents"], search_max_pages=10
+    ).discover_repositories()
 
     assert route.call_count == 3
 
@@ -246,3 +248,51 @@ async def test_time_budget_ends_the_scan_as_partial(world: World) -> None:
     assert job.error == "time budget exhausted"
     assert job.stats.repositories_indexed == 1
     assert not other_route.called
+
+
+@respx.mock
+async def test_only_files_matching_the_queries_are_indexed(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {
+            ".claude/agents/bug-hunter.md": AGENT,
+            "agents/other.md": AGENT,
+            "skills/pdf/SKILL.md": SKILL,
+        },
+    )
+
+    await world.indexer(queries=["path:.claude/agents"]).run()
+
+    assert [d.path for d in world.items[ItemKind.AGENT].documents.values()] == [
+        ".claude/agents/bug-hunter.md"
+    ]
+    assert world.items[ItemKind.SKILL].documents == {}
+    assert world.repositories.documents["acme/tools"].skills_count == 0
+
+
+@respx.mock
+async def test_changing_the_queries_reindexes_and_prunes(world: World) -> None:
+    mock_search(("acme/tools", False), ("acme/skills-only", False))
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {".claude/agents/bug-hunter.md": AGENT, "skills/pdf/SKILL.md": SKILL},
+    )
+    mock_repository("acme/skills-only", "sha9", {"skills/csv/SKILL.md": SKILL})
+    await world.indexer(queries=["path:.claude/agents", "filename:SKILL.md"]).run()
+    assert len(world.items[ItemKind.SKILL].documents) == 2
+
+    mock_search(("acme/tools", False))
+    await world.indexer(queries=["path:.claude/agents"]).run()
+
+    assert world.items[ItemKind.SKILL].documents == {}
+    assert len(world.items[ItemKind.AGENT].documents) == 1
+    assert world.repositories.documents["acme/tools"].skills_count == 0
+    assert world.repositories.documents["acme/tools"].scan_queries == ["path:.claude/agents"]
+    # A repository left with no items is removed from the catalog.
+    assert "acme/skills-only" not in world.repositories.documents
+    job = world.jobs.jobs["2"]
+    assert job.stats.items_removed == 2
+    assert job.stats.repositories_indexed == 1

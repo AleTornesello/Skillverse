@@ -32,7 +32,11 @@ def _item_indexes() -> list[IndexModel]:
 INDEXES: dict[str, list[IndexModel]] = {
     collections.SKILLS: _item_indexes(),
     collections.AGENTS: _item_indexes(),
-    collections.REPOSITORIES: [IndexModel([("full_name", ASCENDING)], unique=True)],
+    collections.REPOSITORIES: [
+        IndexModel([("full_name", ASCENDING)], unique=True),
+        # Clean-up of repositories left without items.
+        IndexModel([("skills_count", ASCENDING), ("agents_count", ASCENDING)]),
+    ],
     collections.INDEX_JOBS: [IndexModel([("started_at", DESCENDING)])],
 }
 

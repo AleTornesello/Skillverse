@@ -137,5 +137,19 @@ class ItemRepository:
         )
         return result.deleted_count
 
+    async def list_paths(self) -> list[tuple[str, str, str]]:
+        """`(id, repo_full_name, path)` of every item, for clean-ups done outside MongoDB."""
+        cursor = self._collection.find({}, {"repo_full_name": 1, "path": 1})
+        return [
+            (str(doc["_id"]), str(doc["repo_full_name"]), str(doc["path"])) async for doc in cursor
+        ]
+
+    async def delete_many(self, item_ids: list[str]) -> int:
+        object_ids = [oid for oid in map(_parse_object_id, item_ids) if oid is not None]
+        if not object_ids:
+            return 0
+        result = await self._collection.delete_many({"_id": {"$in": object_ids}})
+        return result.deleted_count
+
     async def count_for_repository(self, repo_full_name: str) -> int:
         return await self._collection.count_documents({"repo_full_name": repo_full_name})

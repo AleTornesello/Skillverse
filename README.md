@@ -42,6 +42,14 @@ each repository's tree at the head of its default branch and indexes:
 - **agents**: Markdown files inside an `agents/` directory (e.g. `.claude/agents/*.md`,
   `.github/agents/*.md`) that have frontmatter with a `name` or `description`.
 
+Only files that match at least one query are indexed: each file path is checked against the
+`path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
+anchored at the root). With `GITHUB_SCAN_QUERIES=path:.claude/agents`, for example, only agents
+under `.claude/agents/` are indexed, not the repository's other skills and agents. Terms that a
+path cannot answer (free text, `language:`…) are ignored. When the queries change, the next scan
+re-indexes every repository it finds and removes items that no longer match, and repositories left
+with no items.
+
 For each item it stores the full text, the frontmatter, the category (frontmatter `category`,
 otherwise `uncategorized`), the tool it is written for (from the directory: `.claude` → Claude
 Code, `.github` → GitHub Copilot, `.codex` → Codex, …) and the AI model family it targets (Claude,

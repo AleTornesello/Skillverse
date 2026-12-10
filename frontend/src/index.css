@@ -396,7 +396,8 @@
 .model-chip[data-family='grok'],
 .model-chip[data-family='copilot'],
 .model-chip[data-family='cursor'],
-.model-chip[data-family='opencode'] {
+.model-chip[data-family='opencode'],
+.model-chip[data-family='qoder'] {
   --chip-color: var(--color-text);
 }
 

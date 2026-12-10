@@ -25,6 +25,7 @@ export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {
   copilot: 'Copilot',
   cursor: 'Cursor',
   opencode: 'opencode',
+  qoder: 'Qoder',
   unknown: 'Unspecified model',
 }
 
@@ -41,6 +42,7 @@ export const TOOL_LABELS: Record<Tool, string> = {
   'github-copilot': 'GitHub Copilot',
   cursor: 'Cursor',
   opencode: 'opencode',
+  qoder: 'Qoder',
   windsurf: 'Windsurf',
   unknown: 'Unknown tool',
 }

@@ -4,6 +4,7 @@ Repository content is untrusted: it is only parsed (YAML with `safe_load`), neve
 every extracted string is length-capped.
 """
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -147,6 +148,12 @@ def _default_name(path: str, kind: ItemKind) -> str:
     if kind is ItemKind.SKILL:
         return pure.parent.name or pure.stem
     return pure.name.removesuffix(".md").removesuffix(".agent")
+
+
+def content_hash(name: str, body: str) -> str:
+    """Identity of a definition: copies with the same name and body are the same item, even
+    when their frontmatter differs between tools (e.g. a `model:` only Claude Code reads)."""
+    return hashlib.sha256(f"{name.strip().lower()}\n{body.strip()}".encode()).hexdigest()
 
 
 def parse_definition(path: str, text: str, candidate: Candidate) -> CatalogItemFields | None:

@@ -6,3 +6,5 @@ REPOSITORIES = "repositories"
 INDEX_JOBS = "index_jobs"
 
 ITEM_COLLECTIONS = (SKILLS, AGENTS)
+SCHEMA_MIGRATIONS = "schema_migrations"
+MIGRATION_LOCKS = "migration_locks"

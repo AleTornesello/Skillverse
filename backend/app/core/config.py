@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_db_name: str = "skillverse"
 
+    # Apply pending migrations from `backend/migrations/` when the app starts (see
+    # `app.services.migrations`). Turn off to run them by hand with `python -m app.migrate`.
+    run_migrations_on_startup: bool = True
+
     # Directory holding the built web app (`frontend/dist`). When unset, the API does not
     # serve the web app; in development the Vite dev server serves it instead.
     web_dist_dir: Path | None = None

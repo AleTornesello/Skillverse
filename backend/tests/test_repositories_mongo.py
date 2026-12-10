@@ -22,6 +22,7 @@ from app.models.catalog import (
     Tool,
 )
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
+from app.repositories.migrations import MigrationStateRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -177,3 +178,29 @@ async def test_grouping_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
     assert [v.path for v in items[0].variants] == [".claude/a11y/SKILL.md", ".cursor/a11y/SKILL.md"]
     assert await repo.count_for_repository("acme/tools") == 1
     assert len(await repo.list_variants("acme/tools")) == 2
+
+
+async def test_migration_lock_admits_one_owner_until_it_expires(
+    db: AsyncDatabase[MongoDocument],
+) -> None:
+    store = MigrationStateRepository(db)
+    lease = timedelta(minutes=15)
+
+    assert await store.try_acquire_lock("a", now=NOW, lease=lease)
+    assert not await store.try_acquire_lock("b", now=NOW + timedelta(minutes=1), lease=lease)
+    # An expired lease (e.g. its process was killed) can be taken over.
+    assert await store.try_acquire_lock("b", now=NOW + timedelta(minutes=16), lease=lease)
+
+    await store.release_lock("a")  # not the owner any more: no effect
+    assert not await store.try_acquire_lock("c", now=NOW + timedelta(minutes=17), lease=lease)
+    await store.release_lock("b")
+    assert await store.try_acquire_lock("c", now=NOW + timedelta(minutes=17), lease=lease)
+
+
+async def test_applied_migrations_are_recorded_once(db: AsyncDatabase[MongoDocument]) -> None:
+    store = MigrationStateRepository(db)
+
+    await store.mark_applied("0001_a", applied_at=NOW)
+    await store.mark_applied("0001_a", applied_at=NOW + timedelta(days=1))
+
+    assert await store.applied_names() == {"0001_a"}

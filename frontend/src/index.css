@@ -75,6 +75,8 @@
   display: flex;
   flex: 1;
   gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .topbar__nav a {

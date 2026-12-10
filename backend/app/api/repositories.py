@@ -25,31 +25,23 @@ async def get_repository(owner: str, name: str, service: CatalogServiceDep) -> R
     return await service.get_repository(f"{owner}/{name}")
 
 
-@router.get(
-    "/skills",
-    response_model=Page[CatalogItemSummary],
-    responses=_NOT_FOUND,
-    summary="List a repository's skills, ordered by category then name",
-    operation_id="list_repository_skills",
-)
-async def list_repository_skills(
-    owner: str, name: str, service: CatalogServiceDep, pagination: PaginationDep
-) -> Page[CatalogItemSummary]:
-    return await service.list_repository_items(
-        f"{owner}/{name}", ItemKind.SKILL, page=pagination.page, page_size=pagination.page_size
+def _add_items_route(kind: ItemKind) -> None:
+    plural = f"{kind.value}s"
+
+    @router.get(
+        f"/{plural}",
+        response_model=Page[CatalogItemSummary],
+        responses=_NOT_FOUND,
+        summary=f"List a repository's {plural}, ordered by category then name",
+        operation_id=f"list_repository_{plural}",
     )
+    async def list_repository_items(
+        owner: str, name: str, service: CatalogServiceDep, pagination: PaginationDep
+    ) -> Page[CatalogItemSummary]:
+        return await service.list_repository_items(
+            f"{owner}/{name}", kind, page=pagination.page, page_size=pagination.page_size
+        )
 
 
-@router.get(
-    "/agents",
-    response_model=Page[CatalogItemSummary],
-    responses=_NOT_FOUND,
-    summary="List a repository's agents, ordered by category then name",
-    operation_id="list_repository_agents",
-)
-async def list_repository_agents(
-    owner: str, name: str, service: CatalogServiceDep, pagination: PaginationDep
-) -> Page[CatalogItemSummary]:
-    return await service.list_repository_items(
-        f"{owner}/{name}", ItemKind.AGENT, page=pagination.page, page_size=pagination.page_size
-    )
+for _kind in ItemKind:
+    _add_items_route(_kind)

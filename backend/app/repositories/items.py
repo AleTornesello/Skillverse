@@ -140,27 +140,21 @@ class ItemRepository:
         pipeline: list[MongoDocument] = [{"$match": query}]
         if relevance:
             pipeline.append({"$addFields": {"score": {"$meta": "textScore"}}})
+        # Rank items within their repository by the full sort order. `$setWindowFields` can't do
+        # this: `$documentNumber` accepts a single sort key, and ties need the `_id` key too.
         pipeline += [
-            {
-                "$setWindowFields": {
-                    "partitionBy": "$repo_full_name",
-                    "sortBy": order,
-                    "output": {"repo_rank": {"$documentNumber": {}}},
-                }
-            },
-            {
-                "$addFields": {
-                    "repo_round": {
-                        "$floor": {"$divide": [{"$subtract": ["$repo_rank", 1]}, per_repo]}
-                    }
-                }
-            },
+            {"$sort": order},
+            {"$project": _SUMMARY_PROJECTION},
+            {"$group": {"_id": "$repo_full_name", "items": {"$push": "$$ROOT"}}},
+            {"$unwind": {"path": "$items", "includeArrayIndex": "repo_rank"}},
+            {"$set": {"items.repo_round": {"$floor": {"$divide": ["$repo_rank", per_repo]}}}},
+            {"$replaceRoot": {"newRoot": "$items"}},
             {"$sort": {"repo_round": ASCENDING, **order}},
             {"$skip": skip},
             {"$limit": limit},
-            {"$project": {**_SUMMARY_PROJECTION, "repo_rank": 0, "repo_round": 0}},
+            {"$project": {"repo_round": 0}},
         ]
-        cursor = await self._collection.aggregate(pipeline)
+        cursor = await self._collection.aggregate(pipeline, allowDiskUse=True)
         return await cursor.to_list()
 
     async def get(self, item_id: str) -> CatalogItemRead | None:

@@ -44,6 +44,8 @@ def item(
         path=path,
         commit_sha="sha1",
         html_url=f"https://github.com/{repo}/blob/sha1/{path}",
+        content_hash=name,
+        model_families=[family],
         indexed_at=indexed_at,
         created_at=indexed_at,
         updated_at=indexed_at,
@@ -241,3 +243,42 @@ def test_catalog_endpoints_are_in_openapi_schema(api: TestClient) -> None:
         "/api/v1/repositories/{owner}/{name}/agents",
     ]:
         assert path in paths
+
+
+async def test_items_list_their_variants_and_match_any_variant_family(
+    settings: Settings,
+) -> None:
+    from app.models.catalog import ItemVariant
+
+    items = {kind: FakeItemRepository(kind) for kind in ItemKind}
+    variants = [
+        ItemVariant(
+            path=f"{folder}/skills/a11y/SKILL.md",
+            html_url=f"https://github.com/acme/tools/blob/sha1/{folder}/skills/a11y/SKILL.md",
+            tool=tool,
+            model_family=family,
+            model=None,
+        )
+        for folder, tool, family in [
+            (".claude", Tool.CLAUDE_CODE, ModelFamily.CLAUDE),
+            (".codex", Tool.CODEX, ModelFamily.GPT),
+        ]
+    ]
+    await items[ItemKind.SKILL].upsert(
+        item("a11y").model_copy(
+            update={"variants": variants, "model_families": [ModelFamily.CLAUDE, ModelFamily.GPT]}
+        )
+    )
+    await items[ItemKind.SKILL].upsert(item("hidden-copy").model_copy(update={"is_primary": False}))
+    app = create_app(settings)
+    app.dependency_overrides[get_catalog_service] = lambda: CatalogService(
+        items=items,  # type: ignore[arg-type]
+        repositories=FakeSourceRepositoryRepository(),  # type: ignore[arg-type]
+    )
+    with TestClient(app) as api:
+        body = api.get("/api/v1/skills", params={"model_family": "gpt"}).json()
+
+    assert body["total"] == 1
+    [listed] = body["items"]
+    assert listed["model_families"] == ["claude", "gpt"]
+    assert [v["tool"] for v in listed["variants"]] == ["claude-code", "codex"]

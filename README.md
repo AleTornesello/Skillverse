@@ -50,6 +50,11 @@ path cannot answer (free text, `language:`…) are ignored. When the queries cha
 re-indexes every repository it finds and removes items that no longer match, and repositories left
 with no items.
 
+The same definition is often committed once per tool (`.claude/skills/x/SKILL.md`,
+`.cursor/skills/x/SKILL.md`, `.opencode/skills/x/SKILL.md`). Copies in the same repository with
+the same name and body are listed as **one** item: the API returns its `variants` (every file,
+with its tool and link) and the `model_families` it targets across them.
+
 For each item it stores the full text, the frontmatter, the category (frontmatter `category`,
 otherwise `uncategorized`), the tool it is written for (from the directory: `.claude` → Claude
 Code, `.github` → GitHub Copilot, `.codex` → Codex, …) and the AI model family it targets (Claude,
@@ -127,6 +132,15 @@ Environment variables (Project Settings → Environment Variables):
 
 Do not set `WEB_DIST_DIR` or `VITE_API_BASE_URL` on Vercel: the `web` service serves the app and
 the API is on the same origin.
+
+## Database migrations
+
+Changes to the shape of stored documents come with an idempotent script in `backend/migrations/`.
+Run pending ones, in order, against the target database after deploying:
+
+```bash
+cd backend && uv run python migrations/0001_group_identical_items.py
+```
 
 ## Quality gates
 

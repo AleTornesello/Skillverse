@@ -209,6 +209,10 @@ export interface components {
              * Format: date-time
              */
             indexed_at: string;
+            /** Model Families */
+            model_families: components["schemas"]["ModelFamily"][];
+            /** Variants */
+            variants: components["schemas"]["ItemVariant"][];
             /** Commit Sha */
             commit_sha: string;
             /** Frontmatter */
@@ -246,6 +250,10 @@ export interface components {
              * Format: date-time
              */
             indexed_at: string;
+            /** Model Families */
+            model_families: components["schemas"]["ModelFamily"][];
+            /** Variants */
+            variants: components["schemas"]["ItemVariant"][];
         };
         /** CategoryRead */
         CategoryRead: {
@@ -302,6 +310,21 @@ export interface components {
          * @enum {string}
          */
         ItemListSort: "name" | "recent" | "relevance";
+        /**
+         * ItemVariant
+         * @description One file of an item. Identical definitions found in several folders of a repository
+         *     (e.g. `.claude/skills/x` and `.cursor/skills/x`) are shown as one item with many variants.
+         */
+        ItemVariant: {
+            /** Path */
+            path: string;
+            /** Html Url */
+            html_url: string;
+            tool: components["schemas"]["Tool"];
+            model_family: components["schemas"]["ModelFamily"];
+            /** Model */
+            model: string | null;
+        };
         /**
          * ModelFamily
          * @description The AI model family an item targets (from its `model` field or its tool).

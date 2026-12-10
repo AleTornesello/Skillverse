@@ -50,6 +50,28 @@ class ItemSource(BaseModel):
     html_url: str
 
 
+class ItemVariant(BaseModel):
+    """One file of an item. Identical definitions found in several folders of a repository
+    (e.g. `.claude/skills/x` and `.cursor/skills/x`) are shown as one item with many variants."""
+
+    path: str
+    html_url: str
+    tool: Tool
+    model_family: ModelFamily
+    model: str | None
+
+
+class ItemGrouping(BaseModel):
+    """How a stored item relates to its identical copies in the same repository."""
+
+    # Only the primary copy of a group is listed; the other copies are kept for refreshes.
+    is_primary: bool = True
+    # Every copy of the item (primary first); empty on non-primary copies.
+    variants: list[ItemVariant] = Field(default_factory=list)
+    # Model families the item targets across its copies (`unknown` only if none is known).
+    model_families: list[ModelFamily] = Field(default_factory=list)
+
+
 class CatalogItemFields(BaseModel):
     """What the indexer extracts from a skill/agent definition file."""
 
@@ -64,9 +86,11 @@ class CatalogItemFields(BaseModel):
     body: str
 
 
-class CatalogItemDocument(CatalogItemFields, ItemSource):
+class CatalogItemDocument(ItemGrouping, CatalogItemFields, ItemSource):
     """Mongo shape of a document in the `skills` / `agents` collections (without `_id`)."""
 
+    # Identifies identical copies of a definition within a repository (name and body).
+    content_hash: str
     indexed_at: datetime
     created_at: datetime
     updated_at: datetime
@@ -86,6 +110,8 @@ class CatalogItemSummary(BaseModel):
     path: str
     html_url: str
     indexed_at: datetime
+    model_families: list[ModelFamily]
+    variants: list[ItemVariant]
 
 
 class CatalogItemRead(CatalogItemSummary):

@@ -38,6 +38,15 @@
   --sv-amber-600: #b45309;
   --sv-amber-400: #fbbf24;
 
+  /* AI model family colors (brand colors, used by model chips) */
+  --model-claude: #d97757;
+  --model-gpt: #10a37f;
+  --model-gemini: #8e75b2;
+  --model-deepseek: #4d6bfe;
+  --model-qwen: #6950ef;
+  --model-llama: #0467df;
+  --model-mistral: #fa520f;
+
   /* Typography */
   --font-sans:
     'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',

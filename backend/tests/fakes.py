@@ -11,13 +11,15 @@ from app.models.catalog import (
     CatalogItemDocument,
     CatalogItemRead,
     CatalogItemSummary,
+    ItemGrouping,
     ItemKind,
+    ItemVariant,
     ModelFamily,
     RepositoryDocument,
     RepositoryRead,
 )
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
-from app.repositories.items import ItemFilter, ItemSort
+from app.repositories.items import ItemFilter, ItemSort, StoredVariant
 
 
 class FakeItemRepository:
@@ -42,8 +44,9 @@ class FakeItemRepository:
         def matches(doc: CatalogItemDocument) -> bool:
             f = item_filter
             return (
-                (f.category is None or doc.category == f.category)
-                and (f.model_family is None or doc.model_family == f.model_family)
+                doc.is_primary
+                and (f.category is None or doc.category == f.category)
+                and (f.model_family is None or f.model_family in doc.model_families)
                 and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
                 and (not f.q or f.q.lower() in f"{doc.name} {doc.description}".lower())
             )
@@ -66,7 +69,7 @@ class FakeItemRepository:
     ) -> tuple[list[tuple[str, int]], int]:
         counts: dict[str, int] = {}
         for doc in self.documents.values():
-            if model_family is None or doc.model_family == model_family:
+            if doc.is_primary and (model_family is None or model_family in doc.model_families):
                 counts[doc.category] = counts.get(doc.category, 0) + 1
         rows = sorted(counts.items())
         return rows[skip : skip + limit], len(rows)
@@ -100,7 +103,33 @@ class FakeItemRepository:
         return len(removed)
 
     async def count_for_repository(self, repo_full_name: str) -> int:
-        return sum(1 for d in self.documents.values() if d.repo_full_name == repo_full_name)
+        return sum(
+            1
+            for d in self.documents.values()
+            if d.repo_full_name == repo_full_name and d.is_primary
+        )
+
+    async def list_variants(self, repo_full_name: str | None = None) -> list[StoredVariant]:
+        return [
+            StoredVariant(
+                item_id=item_id,
+                repo_full_name=doc.repo_full_name,
+                content_hash=doc.content_hash,
+                variant=ItemVariant.model_validate(doc.model_dump()),
+            )
+            for item_id, doc in self.documents.items()
+            if repo_full_name is None or doc.repo_full_name == repo_full_name
+        ]
+
+    async def apply_grouping(self, grouping: dict[str, ItemGrouping]) -> None:
+        for item_id, group in grouping.items():
+            self.documents[item_id] = self.documents[item_id].model_copy(
+                update={
+                    "is_primary": group.is_primary,
+                    "variants": group.variants,
+                    "model_families": group.model_families,
+                }
+            )
 
 
 class FakeSourceRepositoryRepository:

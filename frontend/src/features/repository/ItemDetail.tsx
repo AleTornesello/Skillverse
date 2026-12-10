@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react'
 import { useItem, type ItemKind } from '../../api/catalog'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
-import { categoryLabel, KIND_LABELS } from '../../lib/catalog'
+import { categoryLabel, KIND_LABELS, TOOL_LABELS } from '../../lib/catalog'
 
 // The Markdown renderer is large, so it is loaded only when a definition is shown.
 const MarkdownContent = lazy(() =>
@@ -14,6 +14,7 @@ const MarkdownContent = lazy(() =>
 export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }>) {
   const { data: item, isPending, error } = useItem(kind, id)
   const entries = Object.entries(item?.frontmatter ?? {})
+  const variants = item?.variants ?? []
 
   return (
     <QueryState
@@ -29,12 +30,32 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
             </p>
             <h2 id="item-detail-title">{item.name}</h2>
             {item.description && <p className="item-detail__description">{item.description}</p>}
-            <ModelBadges model_family={item.model_family} model={item.model} tool={item.tool} />
-            <p className="item-detail__source">
-              <a href={item.html_url} target="_blank" rel="noreferrer noopener">
-                {item.path}
-              </a>
-            </p>
+            <ModelBadges {...item} />
+            {variants.length > 1 ? (
+              <div className="item-detail__sources">
+                <p className="item-detail__sources-title">
+                  Found in {variants.length} places in this project
+                </p>
+                <ul>
+                  {variants.map((variant) => (
+                    <li key={variant.path}>
+                      <span className="item-detail__tool">
+                        {variant.tool === 'unknown' ? 'Other' : TOOL_LABELS[variant.tool]}
+                      </span>
+                      <a href={variant.html_url} target="_blank" rel="noreferrer noopener">
+                        {variant.path}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="item-detail__source">
+                <a href={item.html_url} target="_blank" rel="noreferrer noopener">
+                  {item.path}
+                </a>
+              </p>
+            )}
           </header>
           {entries.length > 0 && (
             <section aria-label="Definition metadata">

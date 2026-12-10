@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
+import type { ItemVariant } from '../api/catalog'
 import { detail, repository, summary } from '../test/fixtures'
 import { mockApi, page } from '../test/mockApi'
 import { renderRoute } from '../test/renderWithProviders'
@@ -34,7 +35,7 @@ describe('RepositoryPage', () => {
     const nav = screen.getByRole('navigation', { name: 'Agents in this project' })
     expect(within(nav).getByRole('heading', { name: 'Bug hunting' })).toBeVisible()
     expect(within(nav).getByRole('heading', { name: 'QA' })).toBeVisible()
-    expect(within(nav).getByRole('link', { name: 'bug-hunter' })).toHaveAttribute(
+    expect(within(nav).getByRole('link', { name: /^bug-hunter/ })).toHaveAttribute(
       'aria-current',
       'page',
     )
@@ -45,7 +46,7 @@ describe('RepositoryPage', () => {
     renderRoute('/repositories/acme/tools?kind=agent&item=a1')
 
     const nav = await screen.findByRole('navigation', { name: 'Agents in this project' })
-    fireEvent.click(within(nav).getByRole('link', { name: 'test-writer' }))
+    fireEvent.click(within(nav).getByRole('link', { name: /^test-writer/ }))
 
     expect(await screen.findByText('Write the tests.')).toBeVisible()
   })
@@ -85,5 +86,54 @@ describe('RepositoryPage', () => {
 
     expect(await screen.findByText(/Safe text/)).toBeVisible()
     expect(document.body.querySelector('img')).toBeNull()
+  })
+
+  it('shows a model chip next to each item of the side list', async () => {
+    mockApi({
+      '/api/v1/repositories/acme/tools': () => Response.json(repository),
+      '/api/v1/repositories/acme/tools/agents': () =>
+        page([
+          summary(),
+          summary({ id: 'a2', name: 'mystery', model_family: 'unknown', model: null }),
+        ]),
+      '/api/v1/agents/a1': () => Response.json(detail()),
+    })
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    const nav = await screen.findByRole('navigation', { name: 'Agents in this project' })
+    const claude = within(nav).getByRole('img', { name: 'Made for: Claude' })
+    expect(claude).toHaveAttribute('data-family', 'claude')
+    expect(claude.querySelector('svg')).not.toBeNull()
+    const unknown = within(nav).getByRole('img', { name: 'Made for: Unspecified model' })
+    expect(unknown).toHaveTextContent('?')
+  })
+
+  it('lists every place an item is found in the project', async () => {
+    const sources: [string, ItemVariant['tool'], ItemVariant['model_family']][] = [
+      ['.claude', 'claude-code', 'claude'],
+      ['.cursor', 'cursor', 'unknown'],
+      ['.opencode', 'opencode', 'unknown'],
+    ]
+    const variants: ItemVariant[] = sources.map(([folder, tool, family]) => ({
+      path: `${folder}/skills/a11y-audit/SKILL.md`,
+      html_url: `https://github.com/acme/tools/blob/sha/${folder}/skills/a11y-audit/SKILL.md`,
+      tool,
+      model_family: family,
+      model: null,
+    }))
+    const item = summary({ name: 'a11y-audit', variants })
+    mockApi({
+      '/api/v1/repositories/acme/tools': () => Response.json(repository),
+      '/api/v1/repositories/acme/tools/agents': () => page([item]),
+      '/api/v1/agents/a1': () => Response.json(detail({ ...item })),
+    })
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    expect(await screen.findByText('Found in 3 places in this project')).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: '.cursor/skills/a11y-audit/SKILL.md' }),
+    ).toHaveAttribute('href', variants[1]?.html_url)
+    const nav = screen.getByRole('navigation', { name: 'Agents in this project' })
+    expect(within(nav).getAllByRole('link')).toHaveLength(1)
   })
 })

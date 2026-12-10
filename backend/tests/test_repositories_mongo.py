@@ -65,6 +65,8 @@ def doc(name: str, category: str, sha: str = "sha1", age: int = 0) -> CatalogIte
         path=f"{name}.md",
         commit_sha=sha,
         html_url="https://github.com/acme/tools",
+        content_hash=name,
+        model_families=[ModelFamily.CLAUDE],
         indexed_at=at,
         created_at=at,
         updated_at=at,
@@ -157,3 +159,21 @@ async def test_repository_index_state_and_empty_cleanup(
     await repos.update_counts("acme/tools", skills=0, agents=0)
     assert await repos.delete_empty() == 1
     assert await repos.get("acme/tools") is None
+
+
+async def test_grouping_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    from app.services.grouping import regroup
+
+    repo = ItemRepository(db, ItemKind.SKILL)
+    await repo.upsert(doc("a11y", "qa").model_copy(update={"path": ".claude/a11y/SKILL.md"}))
+    await repo.upsert(
+        doc("a11y", "qa").model_copy(update={"path": ".cursor/a11y/SKILL.md", "tool": Tool.CURSOR})
+    )
+
+    await regroup({ItemKind.SKILL: repo}, "acme/tools")
+
+    items, total = await repo.find(ItemFilter(), sort=ItemSort.NAME, skip=0, limit=10)
+    assert total == 1
+    assert [v.path for v in items[0].variants] == [".claude/a11y/SKILL.md", ".cursor/a11y/SKILL.md"]
+    assert await repo.count_for_repository("acme/tools") == 1
+    assert len(await repo.list_variants("acme/tools")) == 2

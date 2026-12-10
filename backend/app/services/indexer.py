@@ -14,13 +14,19 @@ from app.integrations.github.client import (
     GitHubRateLimitError,
 )
 from app.integrations.github.models import GitHubRepository, GitHubTreeEntry
-from app.integrations.github.parsers import Candidate, detect_candidate, parse_definition
+from app.integrations.github.parsers import (
+    Candidate,
+    content_hash,
+    detect_candidate,
+    parse_definition,
+)
 from app.integrations.github.query import QueryMatcher
 from app.models.catalog import CatalogItemDocument, ItemKind, RepositoryDocument
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
+from app.services.grouping import regroup
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +149,7 @@ class IndexerService:
                 removed += await repository.delete_many([item_id for item_id, _ in stale])
                 touched.update(repo for _, repo in stale)
         for full_name in sorted(touched):
+            await regroup(self._items, full_name)
             await self._repositories.update_counts(
                 full_name,
                 skills=await self._items[ItemKind.SKILL].count_for_repository(full_name),
@@ -210,6 +217,7 @@ class IndexerService:
             await self._items[candidate.kind].upsert(
                 CatalogItemDocument(
                     **fields.model_dump(),
+                    content_hash=content_hash(fields.name, fields.body),
                     repo_full_name=full_name,
                     path=entry.path,
                     commit_sha=commit_sha,
@@ -222,10 +230,13 @@ class IndexerService:
             upserted += 1
 
         removed = 0
-        counts: dict[ItemKind, int] = {}
-        for kind, repository in self._items.items():
+        for repository in self._items.values():
             removed += await repository.delete_stale(full_name, commit_sha)
-            counts[kind] = await repository.count_for_repository(full_name)
+        await regroup(self._items, full_name)
+        counts = {
+            kind: await repository.count_for_repository(full_name)
+            for kind, repository in self._items.items()
+        }
 
         document = self._repository_document(repo, commit_sha, counts, now)
         document.scan_queries = list(self._options.queries)

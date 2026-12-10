@@ -8,17 +8,34 @@ from app.db.client import MongoDocument
 
 
 def _item_indexes() -> list[IndexModel]:
+    # Lists only show primary copies (`is_primary`), so it leads every listing index.
     return [
-        # Unique key for upserts, and per-repository listing.
+        # Unique key for upserts.
         IndexModel([("repo_full_name", ASCENDING), ("path", ASCENDING)], unique=True),
         # Repository detail page: items of one repo grouped by category, sorted by name.
-        IndexModel([("repo_full_name", ASCENDING), ("category", ASCENDING), ("name", ASCENDING)]),
+        IndexModel(
+            [
+                ("repo_full_name", ASCENDING),
+                ("is_primary", ASCENDING),
+                ("category", ASCENDING),
+                ("name", ASCENDING),
+            ]
+        ),
         # Browse by category (and the category facet), sorted by name or recency.
-        IndexModel([("category", ASCENDING), ("name", ASCENDING)]),
-        IndexModel([("category", ASCENDING), ("indexed_at", DESCENDING)]),
-        IndexModel([("model_family", ASCENDING), ("category", ASCENDING), ("name", ASCENDING)]),
-        IndexModel([("name", ASCENDING)]),
-        IndexModel([("indexed_at", DESCENDING)]),
+        IndexModel([("is_primary", ASCENDING), ("category", ASCENDING), ("name", ASCENDING)]),
+        IndexModel(
+            [("is_primary", ASCENDING), ("category", ASCENDING), ("indexed_at", DESCENDING)]
+        ),
+        IndexModel(
+            [
+                ("is_primary", ASCENDING),
+                ("model_families", ASCENDING),
+                ("category", ASCENDING),
+                ("name", ASCENDING),
+            ]
+        ),
+        IndexModel([("is_primary", ASCENDING), ("name", ASCENDING)]),
+        IndexModel([("is_primary", ASCENDING), ("indexed_at", DESCENDING)]),
         # Full-text search.
         IndexModel(
             [("name", TEXT), ("description", TEXT), ("tags", TEXT)],

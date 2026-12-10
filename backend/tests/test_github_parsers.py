@@ -131,3 +131,10 @@ def test_long_values_are_capped() -> None:
     assert fields is not None
     assert len(fields.name) == 200
     assert len(fields.description) == 2000
+
+
+def test_content_hash_ignores_frontmatter_and_case_of_name() -> None:
+    from app.integrations.github.parsers import content_hash
+
+    assert content_hash("A11y-Audit", "Body\n") == content_hash("a11y-audit", "Body")
+    assert content_hash("a11y-audit", "Body") != content_hash("a11y-audit", "Other body")

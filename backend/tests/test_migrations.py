@@ -183,6 +183,5 @@ def test_tool_folder_migration_matches_only_tool_folders() -> None:
     assert tool_for(".github/agents/planner.agent.md") is Tool.GITHUB_COPILOT
     assert tool_for("plugins/x/.github/skills/a/SKILL.md") is Tool.GITHUB_COPILOT
     assert tool_for(".cursor/skills/a11y-audit/SKILL.md") is Tool.CURSOR
-    assert tool_for(".opencode/agent/review.md") is Tool.OPENCODE
     assert tool_for(".claude/agents/github.md") is None
     assert tool_for("my.cursor/agents/a.md") is None

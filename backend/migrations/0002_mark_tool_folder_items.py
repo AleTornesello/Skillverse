@@ -1,4 +1,4 @@
-"""Mark skills and agents under `.github/`, `.cursor/` and `.opencode/` as made for that tool.
+"""Mark every skill and agent under `.github/` as GitHub Copilot and under `.cursor/` as Cursor.
 
 Sets `tool` and `model_family` on those items, then regroups every repository so merged items
 and their `model_families` reflect it. Idempotent. Applied automatically at start-up (see
@@ -20,7 +20,6 @@ logger = logging.getLogger("migrations.0002")
 TOOL_FOLDERS: dict[str, tuple[Tool, ModelFamily]] = {
     r"(^|/)\.github/": (Tool.GITHUB_COPILOT, ModelFamily.COPILOT),
     r"(^|/)\.cursor/": (Tool.CURSOR, ModelFamily.CURSOR),
-    r"(^|/)\.opencode/": (Tool.OPENCODE, ModelFamily.OPENCODE),
 }
 _COLLECTIONS = ("skills", "agents")
 

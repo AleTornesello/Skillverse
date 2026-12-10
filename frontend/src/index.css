@@ -400,6 +400,28 @@
   --chip-color: var(--color-text);
 }
 
+/* Overlapping icon chips; opaque backgrounds so each chip hides the edge of the next. */
+.model-chip-stack {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.model-chip-stack > .model-chip {
+  background: color-mix(in srgb, var(--chip-color) 16%, var(--color-surface-solid));
+  box-shadow: 0 0 0 1.5px var(--color-surface-solid);
+}
+
+.model-chip-stack > .model-chip + .model-chip {
+  margin-left: -0.375rem;
+}
+
+.model-chip--more {
+  font-size: 0.625rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+}
+
 .pagination {
   display: flex;
   align-items: center;
@@ -506,12 +528,6 @@
 
 .repo-nav__name {
   min-width: 0;
-}
-
-.repo-nav__models {
-  display: inline-flex;
-  flex: none;
-  gap: 0.25rem;
 }
 
 .repo-nav a:hover {

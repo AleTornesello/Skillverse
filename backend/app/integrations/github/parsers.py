@@ -85,6 +85,9 @@ def detect_tool(path: str) -> Tool:
 
 
 def detect_model_family(model: str | None, tool: Tool, kind: ItemKind) -> ModelFamily:
+    # Copilot picks the model itself, so `.github/` items are Copilot ones even if they name one.
+    if tool is Tool.GITHUB_COPILOT:
+        return ModelFamily.COPILOT
     if model:
         lowered = model.lower()
         for pattern, family in _MODEL_PATTERNS:

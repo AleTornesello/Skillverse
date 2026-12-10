@@ -40,14 +40,15 @@ def test_detect_tool_ignores_file_name() -> None:
     [
         ("sonnet", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.CLAUDE),
         ("claude-opus-4", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.CLAUDE),
-        ("gpt-4.1", Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.GPT),
+        ("gpt-4.1", Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.COPILOT),
         ("o3-mini", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.GPT),
         ("deepseek-chat", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.DEEPSEEK),
         ("Qwen3-Coder", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.QWEN),
         ("inherit", Tool.CLAUDE_CODE, ItemKind.AGENT, ModelFamily.CLAUDE),
         (None, Tool.CODEX, ItemKind.AGENT, ModelFamily.GPT),
         (None, Tool.UNKNOWN, ItemKind.SKILL, ModelFamily.CLAUDE),
-        (None, Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.UNKNOWN),
+        (None, Tool.GITHUB_COPILOT, ItemKind.AGENT, ModelFamily.COPILOT),
+        (None, Tool.GITHUB_COPILOT, ItemKind.SKILL, ModelFamily.COPILOT),
         ("something-else", Tool.UNKNOWN, ItemKind.AGENT, ModelFamily.UNKNOWN),
     ],
 )

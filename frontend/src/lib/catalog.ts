@@ -23,6 +23,7 @@ export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {
   mistral: 'Mistral',
   grok: 'Grok',
   copilot: 'Copilot',
+  cursor: 'Cursor',
   unknown: 'Unspecified model',
 }
 

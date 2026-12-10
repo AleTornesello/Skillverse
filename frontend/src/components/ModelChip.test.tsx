@@ -12,6 +12,14 @@ describe('ModelChip', () => {
     expect(chip.querySelector('svg')).not.toBeNull()
   })
 
+  it('shows the Cursor logo for Cursor items', () => {
+    render(<ModelChip family="cursor" />)
+
+    expect(
+      screen.getByRole('img', { name: 'Made for: Cursor' }).querySelector('svg'),
+    ).not.toBeNull()
+  })
+
   it('shows the family name when labelled', () => {
     render(<ModelChip family="copilot" model="gpt-4.1" labelled />)
 

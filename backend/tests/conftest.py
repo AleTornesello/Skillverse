@@ -25,6 +25,7 @@ def _skip_index_creation(monkeypatch: pytest.MonkeyPatch) -> None:
         return None
 
     monkeypatch.setattr(app.main, "ensure_indexes", no_op)
+    monkeypatch.setattr(app.main, "_apply_migrations", no_op)
 
 
 @pytest.fixture

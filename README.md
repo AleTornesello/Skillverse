@@ -135,11 +135,23 @@ the API is on the same origin.
 
 ## Database migrations
 
-Changes to the shape of stored documents come with an idempotent script in `backend/migrations/`.
-Run pending ones, in order, against the target database after deploying:
+Changes to the shape of stored documents come with a migration in `backend/migrations/`: a file
+named `NNNN_description.py` that defines an idempotent `async def migrate(db)`.
+
+The API applies pending migrations, in order, every time it starts (including each Vercel cold
+start), so a deploy needs no manual step:
+
+- applied migrations are recorded in the `schema_migrations` collection, so a start with nothing
+  pending costs one small query;
+- a lock in `migration_locks` (15-minute lease) makes sure only one process runs them; other
+  processes that start meanwhile serve requests without waiting;
+- a failed migration is logged and retried on the next start, while the API keeps serving the
+  current data.
+
+Set `RUN_MIGRATIONS_ON_STARTUP=false` to turn this off, and apply them by hand with:
 
 ```bash
-cd backend && uv run python migrations/0001_group_identical_items.py
+cd backend && uv run python -m app.migrate
 ```
 
 ## Quality gates

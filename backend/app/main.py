@@ -3,16 +3,31 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import PyMongoError
 
 from app.api.errors import register_exception_handlers
 from app.api.router import API_PREFIX, api_router
 from app.api.web import create_web_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
-from app.db.client import create_client, get_database
+from app.db.client import MongoDocument, create_client, get_database
 from app.db.indexes import ensure_indexes
+from app.services.migrations import MigrationError, apply_pending_migrations
 
 logger = logging.getLogger(__name__)
+
+
+async def _apply_migrations(db: AsyncDatabase[MongoDocument]) -> None:
+    # A failed migration is logged and retried on the next start, but must not take the
+    # read-only catalog offline: every migration is idempotent and safe to re-run.
+    try:
+        report = await apply_pending_migrations(db)
+    except (MigrationError, PyMongoError):
+        logger.exception("migrations failed; serving with the current data")
+        return
+    if report.applied:
+        logger.info("migrations applied", extra={"migrations": report.applied})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -26,6 +41,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.db = get_database(client, settings)
         try:
             await ensure_indexes(app.state.db)
+            if settings.run_migrations_on_startup:
+                await _apply_migrations(app.state.db)
             logger.info("application started")
             yield
         finally:

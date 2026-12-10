@@ -25,7 +25,7 @@ _MAX_FRONTMATTER_KEYS = 50
 _FRONTMATTER = re.compile(r"\A﻿?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 _SLUG_INVALID = re.compile(r"[^a-z0-9]+")
 
-# Leading dot-directory -> tool. Order matters only for readability; keys are unique.
+# Tool directory -> tool. Order matters only for readability; keys are unique.
 _TOOL_DIRECTORIES: dict[str, Tool] = {
     ".claude": Tool.CLAUDE_CODE,
     ".codex": Tool.CODEX,
@@ -34,6 +34,11 @@ _TOOL_DIRECTORIES: dict[str, Tool] = {
     ".cursor": Tool.CURSOR,
     ".opencode": Tool.OPENCODE,
     ".qoder": Tool.QODER,
+    # Google Antigravity reads `.agent/` (skills, rules, workflows); `antigravity/` and
+    # `.antigravity/` are the folders repositories use for it.
+    ".agent": Tool.ANTIGRAVITY,
+    ".antigravity": Tool.ANTIGRAVITY,
+    "antigravity": Tool.ANTIGRAVITY,
     ".windsurf": Tool.WINDSURF,
 }
 
@@ -50,6 +55,7 @@ _TOOL_OWNED_FAMILY: dict[Tool, ModelFamily] = {
     Tool.CURSOR: ModelFamily.CURSOR,
     Tool.OPENCODE: ModelFamily.OPENCODE,
     Tool.QODER: ModelFamily.QODER,
+    Tool.ANTIGRAVITY: ModelFamily.ANTIGRAVITY,
 }
 
 # Substrings of a `model:` value -> family. Claude Code aliases (sonnet, opus, haiku) included.
@@ -95,8 +101,8 @@ def detect_tool(path: str) -> Tool:
 
 
 def detect_model_family(model: str | None, tool: Tool) -> ModelFamily:
-    # Copilot, Cursor and opencode pick the model themselves, so their items belong to the tool
-    # even when they name a model.
+    # Copilot, Cursor, opencode, Qoder and Antigravity pick the model themselves, so their items
+    # belong to the tool even when they name a model.
     tool_owned = _TOOL_OWNED_FAMILY.get(tool)
     if tool_owned is not None:
         return tool_owned

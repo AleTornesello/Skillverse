@@ -21,6 +21,7 @@ class Tool(StrEnum):
     CURSOR = "cursor"
     OPENCODE = "opencode"
     QODER = "qoder"
+    ANTIGRAVITY = "antigravity"
     WINDSURF = "windsurf"
     UNKNOWN = "unknown"
 
@@ -36,12 +37,14 @@ class ModelFamily(StrEnum):
     LLAMA = "llama"
     MISTRAL = "mistral"
     GROK = "grok"
-    # Everything under `.github/`, `.cursor/`, `.opencode/` or `.qoder/` is written for that
-    # tool (GitHub Copilot, Cursor, opencode, Qoder), whatever model it names.
+    # Everything under `.github/`, `.cursor/`, `.opencode/`, `.qoder/` or an Antigravity folder
+    # is written for that tool (GitHub Copilot, Cursor, opencode, Qoder, Antigravity), whatever
+    # model it names.
     COPILOT = "copilot"
     CURSOR = "cursor"
     OPENCODE = "opencode"
     QODER = "qoder"
+    ANTIGRAVITY = "antigravity"
     UNKNOWN = "unknown"
 
 

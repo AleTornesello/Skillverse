@@ -81,6 +81,45 @@ docker run -p 8000:8000 -e MONGODB_URI=mongodb://... skillverse
 # web app and API both on http://localhost:8000
 ```
 
+## Deploying to Vercel
+
+`vercel.json` deploys the repository as one Vercel project with two
+[services](https://vercel.com/docs/services) (a Beta feature):
+
+- `web`: the Vite build of `frontend/`, served from the CDN, with an `index.html` fallback for
+  client-side routes;
+- `api`: the FastAPI app in `backend/` as a Python function, receiving every `/api/*` request.
+
+Both share one domain, so leave `VITE_API_BASE_URL` unset. Vercel has no long-running worker, so a
+[schedule](https://vercel.com/docs/schedules) calls `POST /api/v1/index-jobs` every six hours.
+That endpoint runs the same scan as `python -m app.scan` and only accepts
+`Authorization: Bearer <CRON_SECRET>`, which Vercel sends automatically. A function may run for at
+most 300 s on Hobby, so set `GITHUB_SCAN_TIME_BUDGET_SECONDS` below that: the scan then ends as
+`partial` and the next run continues, skipping repositories that did not change.
+
+MongoDB must be reachable from Vercel (e.g. MongoDB Atlas with network access open to
+`0.0.0.0/0`, since Vercel functions have no fixed IPs).
+
+Environment variables (Project Settings → Environment Variables):
+
+| Variable | Required | Example |
+|---|---|---|
+| `MONGODB_URI` | yes | `mongodb+srv://user:pass@cluster0.abcde.mongodb.net/?retryWrites=true&w=majority` |
+| `MONGODB_DB_NAME` | yes (defaults to `skillverse`) | `skillverse` |
+| `GITHUB_TOKEN` | yes, for scans | `github_pat_...` (no scopes needed) |
+| `CRON_SECRET` | yes, for scans | output of `openssl rand -hex 32` |
+| `GITHUB_SCAN_TIME_BUDGET_SECONDS` | recommended | `240` |
+| `GITHUB_MAX_BACKOFF_SECONDS` | recommended | `30` |
+| `GITHUB_SCAN_QUERIES` | no | `path:.claude/agents,filename:SKILL.md` |
+| `GITHUB_SEARCH_MAX_PAGES` | no | `3` |
+| `GITHUB_MAX_REPOSITORIES_PER_SCAN` | no | `200` |
+| `GITHUB_MAX_FILE_BYTES` | no | `262144` |
+| `GITHUB_API_URL` | no | `https://api.github.com` |
+| `LOG_LEVEL` | no | `INFO` |
+
+Do not set `WEB_DIST_DIR` or `VITE_API_BASE_URL` on Vercel: the `web` service serves the app and
+the API is on the same origin.
+
 ## Quality gates
 
 ```bash

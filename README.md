@@ -60,7 +60,9 @@ Code, `.github` → GitHub Copilot, `.codex` → Codex, …) and the AI model fa
 GPT, Gemini, DeepSeek, Qwen, Llama, Mistral, Grok), inferred from the frontmatter `model` field or
 else from the tool. Everything under a `.github/` folder is marked as GitHub Copilot (model family
 `copilot`), everything under `.cursor/` as Cursor (`cursor`), everything under `.opencode/` as
-opencode (`opencode`) and everything under `.qoder/` as Qoder (`qoder`), whatever model it names.
+opencode (`opencode`), everything under `.qoder/` as Qoder (`qoder`) and everything under
+`antigravity/`, `.antigravity/` or `.agent/` (Antigravity's own workspace folder) as Google
+Antigravity (`antigravity`), whatever model it names.
 The category comes from the item's **name** alone, so every item lands in one fixed set of
 categories (`testing`, `security`, `frontend`, `agent-workflows`, …; see
 `backend/app/services/categories.py`). The name is split into words (any casing; common Italian,

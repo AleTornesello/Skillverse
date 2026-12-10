@@ -24,7 +24,7 @@ from app.integrations.github.query import QueryMatcher
 from app.models.catalog import CatalogItemDocument, ItemKind, RepositoryDocument
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
-from app.repositories.items import ItemRepository
+from app.repositories.items import FileActivity, ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.services.grouping import regroup
 
@@ -198,11 +198,16 @@ class IndexerService:
         commit_sha = branch.commit.sha
         state = await self._repositories.get_index_state(full_name)
         if not force and state == (commit_sha, self._options.queries):
+            await self.backfill_activity(full_name, commit_sha)
             return RepositoryResult(unchanged=True)
 
         tree = await self._github.get_tree(full_name, commit_sha)
         if tree.truncated:
             logger.warning("repository tree truncated", extra={"repository": full_name})
+
+        known: dict[str, FileActivity] = {}
+        for repository in self._items.values():
+            known |= await repository.file_activity(full_name)
 
         now = self._clock()
         upserted = 0
@@ -214,6 +219,9 @@ class IndexerService:
             fields = parse_definition(entry.path, text[: self._options.max_file_bytes], candidate)
             if fields is None:
                 continue
+            last_commit_at = await self._last_commit_at(
+                full_name, entry, commit_sha, known.get(entry.path)
+            )
             await self._items[candidate.kind].upsert(
                 CatalogItemDocument(
                     **fields.model_dump(),
@@ -221,6 +229,8 @@ class IndexerService:
                     repo_full_name=full_name,
                     path=entry.path,
                     commit_sha=commit_sha,
+                    blob_sha=entry.sha,
+                    last_commit_at=last_commit_at,
                     html_url=f"{repo.html_url}/blob/{commit_sha}/{entry.path}",
                     indexed_at=now,
                     created_at=now,
@@ -242,6 +252,41 @@ class IndexerService:
         document.scan_queries = list(self._options.queries)
         await self._repositories.upsert(document)
         return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
+
+    async def _last_commit_at(
+        self,
+        full_name: str,
+        entry: GitHubTreeEntry,
+        commit_sha: str,
+        known: FileActivity | None,
+    ) -> datetime | None:
+        """The file's last commit date. Reused from the previous scan when the file's content
+        (its blob id) is the same, so only new or changed files cost a GitHub call."""
+        if (
+            known is not None
+            and known.last_commit_at is not None
+            and entry.sha is not None
+            and known.blob_sha == entry.sha
+        ):
+            return known.last_commit_at
+        return await self._github.get_last_commit_date(full_name, entry.path, commit_sha)
+
+    async def backfill_activity(self, full_name: str, commit_sha: str) -> int:
+        """Fetch the last commit date of the repository's items that have none (indexed before
+        it was stored), without re-indexing an unchanged repository. Returns how many were set."""
+        filled = 0
+        for repository in self._items.values():
+            for missing in await repository.list_missing_activity(full_name):
+                date = await self._github.get_last_commit_date(full_name, missing.path, commit_sha)
+                if date is not None:
+                    await repository.set_last_commit_at(missing.item_id, date)
+                    filled += 1
+        if filled:
+            await regroup(self._items, full_name)
+            logger.info(
+                "backfilled last activity", extra={"repository": full_name, "items": filled}
+            )
+        return filled
 
     def _select(self, full_name: str, entry: GitHubTreeEntry) -> Candidate | None:
         """The definition a tree entry may hold, if it is a file worth fetching."""

@@ -209,6 +209,8 @@ export interface components {
              * Format: date-time
              */
             indexed_at: string;
+            /** Last Activity At */
+            last_activity_at: string | null;
             /** Model Families */
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
@@ -250,6 +252,8 @@ export interface components {
              * Format: date-time
              */
             indexed_at: string;
+            /** Last Activity At */
+            last_activity_at: string | null;
             /** Model Families */
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
@@ -324,13 +328,15 @@ export interface components {
             model_family: components["schemas"]["ModelFamily"];
             /** Model */
             model: string | null;
+            /** Last Commit At */
+            last_commit_at?: string | null;
         };
         /**
          * ModelFamily
          * @description The AI model family an item targets (from its `model` field or its tool).
          * @enum {string}
          */
-        ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "opencode" | "qoder" | "unknown";
+        ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "unknown";
         /** Page[CatalogItemSummary] */
         Page_CatalogItemSummary_: {
             /** Items */
@@ -390,7 +396,7 @@ export interface components {
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
          * @enum {string}
          */
-        Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "windsurf" | "unknown";
+        Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "windsurf" | "unknown";
         /** ValidationError */
         ValidationError: {
             /** Location */

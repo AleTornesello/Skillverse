@@ -199,3 +199,13 @@ def test_opencode_and_qoder_migration_marks_their_folders() -> None:
     assert _tool_for(folders, ".qoder/skills/pdf/SKILL.md") is Tool.QODER
     assert _tool_for(folders, "xqoder/agents/a.md") is None
     assert _tool_for(folders, ".cursor/skills/a/SKILL.md") is None
+
+
+def test_antigravity_migration_marks_its_folders() -> None:
+    folders = _load_migration("0006_mark_antigravity_items").TOOL_FOLDERS
+
+    assert _tool_for(folders, "antigravity/agents/change-expectation-agent.md") is Tool.ANTIGRAVITY
+    assert _tool_for(folders, "x/.antigravity/skills/a/SKILL.md") is Tool.ANTIGRAVITY
+    assert _tool_for(folders, ".agent/skills/pdf/SKILL.md") is Tool.ANTIGRAVITY
+    assert _tool_for(folders, ".agents/skills/pdf/SKILL.md") is None
+    assert _tool_for(folders, "my-antigravity/agents/a.md") is None

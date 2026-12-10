@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 import respx
@@ -68,6 +70,31 @@ async def test_get_file_text_requests_raw_content(github: GitHubClient) -> None:
     assert text == "# Skill"
     assert route.calls.last.request.headers["Accept"] == "application/vnd.github.raw+json"
     assert route.calls.last.request.url.params["ref"] == "abc"
+
+
+@respx.mock
+async def test_get_last_commit_date_reads_the_newest_commit_on_the_path(
+    github: GitHubClient,
+) -> None:
+    route = respx.get(f"{BASE}/repos/o/r/commits").mock(
+        return_value=httpx.Response(
+            200,
+            json=[{"sha": "c1", "commit": {"committer": {"date": "2026-05-06T07:08:09Z"}}}],
+        )
+    )
+
+    date = await github.get_last_commit_date("o/r", "dir x/SKILL.md", "abc")
+
+    assert date == datetime(2026, 5, 6, 7, 8, 9, tzinfo=UTC)
+    params = route.calls.last.request.url.params
+    assert (params["path"], params["sha"], params["per_page"]) == ("dir x/SKILL.md", "abc", "1")
+
+
+@respx.mock
+async def test_get_last_commit_date_without_commits_is_none(github: GitHubClient) -> None:
+    respx.get(f"{BASE}/repos/o/r/commits").mock(return_value=httpx.Response(200, json=[]))
+
+    assert await github.get_last_commit_date("o/r", "x.md", "abc") is None
 
 
 @respx.mock

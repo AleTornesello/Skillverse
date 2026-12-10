@@ -32,6 +32,12 @@ describe('ModelChip', () => {
     expect(screen.getByRole('img', { name: 'Made for: Qoder' })).toHaveTextContent('Q')
   })
 
+  it('shows the letters AG for Antigravity items', () => {
+    render(<ModelChip family="antigravity" />)
+
+    expect(screen.getByRole('img', { name: 'Made for: Antigravity' })).toHaveTextContent('AG')
+  })
+
   it('shows the family name when labelled', () => {
     render(<ModelChip family="copilot" model="gpt-4.1" labelled />)
 

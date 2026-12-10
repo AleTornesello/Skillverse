@@ -1,5 +1,7 @@
 """The subset of GitHub REST API responses the scanner relies on."""
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -48,6 +50,8 @@ class GitHubBranch(BaseModel):
 class GitHubTreeEntry(BaseModel):
     path: str
     type: str
+    # Git object id of the entry: changes whenever the file's content changes.
+    sha: str | None = None
     size: int | None = None
 
 
@@ -55,3 +59,16 @@ class GitHubTree(BaseModel):
     sha: str
     tree: list[GitHubTreeEntry]
     truncated: bool = False
+
+
+class GitHubCommitActor(BaseModel):
+    date: datetime
+
+
+class GitHubCommitDetail(BaseModel):
+    committer: GitHubCommitActor
+
+
+class GitHubCommit(BaseModel):
+    sha: str
+    commit: GitHubCommitDetail

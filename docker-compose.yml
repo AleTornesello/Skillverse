@@ -28,6 +28,22 @@ services:
       mongo:
         condition: service_healthy
 
+  # GitHub scanner. Runs one scan and exits; trigger it from cron (see README):
+  #   GITHUB_TOKEN=... docker compose run --rm indexer
+  indexer:
+    build: ./backend
+    command: ["python", "-m", "app.scan"]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: skillverse
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      mongo:
+        condition: service_healthy
+    profiles: ["indexer"]
+
   frontend:
     image: node:22-slim
     working_dir: /web

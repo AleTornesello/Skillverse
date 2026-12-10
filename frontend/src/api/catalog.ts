@@ -35,35 +35,72 @@ function repoPath(fullName: string): string {
   return `/api/v1/repositories/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
 }
 
-export function useCategories(kind: ItemKind, modelFamily?: ModelFamily) {
+/** Search and filters accepted by both the item lists and the category counts. */
+export interface ItemQueryFilters {
+  q?: string
+  modelFamily?: ModelFamily
+  /** GitHub owner (`acme`) or repository (`acme/tools`). */
+  repository?: string
+  /** ISO date-times bounding when the item's files last changed on GitHub. */
+  updatedAfter?: string
+  updatedBefore?: string
+}
+
+function filterParams(filters: ItemQueryFilters) {
+  return {
+    q: filters.q,
+    model_family: filters.modelFamily,
+    repository: filters.repository,
+    updated_after: filters.updatedAfter,
+    updated_before: filters.updatedBefore,
+  }
+}
+
+/** Categories holding items that match the filters, with how many match. */
+export function useCategories(kind: ItemKind, filters: ItemQueryFilters = {}) {
   return useQuery({
-    queryKey: ['categories', kind, modelFamily],
+    queryKey: ['categories', kind, filters],
     queryFn: ({ signal }) =>
       apiGet<CategoryPage>(
-        `/api/v1/categories${query({ kind, model_family: modelFamily, page_size: MAX_PAGE_SIZE })}`,
+        `/api/v1/categories${query({ kind, ...filterParams(filters), page_size: MAX_PAGE_SIZE })}`,
         signal,
       ),
+    placeholderData: keepPreviousData,
   })
 }
 
-export interface ItemListParams {
+export type ItemSort = Schemas['ItemListSort']
+
+export interface ItemListParams extends ItemQueryFilters {
   kind: ItemKind
   category?: string
-  modelFamily?: ModelFamily
+  sort?: ItemSort
   page: number
   pageSize: number
   /** Most items of one repository per round of results; omit for plain sort order. */
   perRepo?: number
+  /** `false` skips the request, e.g. while there is nothing to search for. */
+  enabled?: boolean
 }
 
-export function useItems({ kind, category, modelFamily, page, pageSize, perRepo }: ItemListParams) {
+export function useItems({
+  kind,
+  category,
+  sort,
+  page,
+  pageSize,
+  perRepo,
+  enabled = true,
+  ...filters
+}: ItemListParams) {
   return useQuery({
-    queryKey: ['items', kind, { category, modelFamily, page, pageSize, perRepo }],
+    queryKey: ['items', kind, { category, sort, page, pageSize, perRepo, ...filters }],
     queryFn: ({ signal }) =>
       apiGet<ItemPage>(
         `/api/v1/${PLURAL[kind]}${query({
           category,
-          model_family: modelFamily,
+          ...filterParams(filters),
+          sort,
           page,
           page_size: pageSize,
           per_repo: perRepo,
@@ -71,6 +108,7 @@ export function useItems({ kind, category, modelFamily, page, pageSize, perRepo 
         signal,
       ),
     placeholderData: keepPreviousData,
+    enabled,
   })
 }
 

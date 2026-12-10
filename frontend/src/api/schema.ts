@@ -28,7 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the categories of skills or agents, with item counts */
+        /**
+         * List the categories of skills or agents, with item counts
+         * @description With filters, only categories holding a matching item are listed, and each count is the number of matching items.
+         */
         get: operations["list_categories"];
         put?: never;
         post?: never;
@@ -313,7 +316,7 @@ export interface components {
          * ItemListSort
          * @enum {string}
          */
-        ItemListSort: "name" | "recent" | "relevance";
+        ItemListSort: "name" | "recent" | "updated" | "relevance";
         /**
          * ItemVariant
          * @description One file of an item. Identical definitions found in several folders of a repository
@@ -444,10 +447,18 @@ export interface operations {
             query: {
                 /** @description Whether to list skill or agent categories */
                 kind: components["schemas"]["ItemKind"];
-                model_family?: components["schemas"]["ModelFamily"] | null;
                 /** @description 1-based page number */
                 page?: number;
                 page_size?: number;
+                /** @description Full-text search */
+                q?: string | null;
+                model_family?: components["schemas"]["ModelFamily"] | null;
+                /** @description Only items of this GitHub owner (`acme`) or repository (`acme/tools`) */
+                repository?: string | null;
+                /** @description Only items whose files changed on GitHub at or after this time */
+                updated_after?: string | null;
+                /** @description Only items whose files last changed on GitHub before this time */
+                updated_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -478,16 +489,22 @@ export interface operations {
     list_skills: {
         parameters: {
             query?: {
-                /** @description Full-text search */
-                q?: string | null;
                 category?: string | null;
-                model_family?: components["schemas"]["ModelFamily"] | null;
                 sort?: components["schemas"]["ItemListSort"];
                 /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
                 per_repo?: number | null;
                 /** @description 1-based page number */
                 page?: number;
                 page_size?: number;
+                /** @description Full-text search */
+                q?: string | null;
+                model_family?: components["schemas"]["ModelFamily"] | null;
+                /** @description Only items of this GitHub owner (`acme`) or repository (`acme/tools`) */
+                repository?: string | null;
+                /** @description Only items whose files changed on GitHub at or after this time */
+                updated_after?: string | null;
+                /** @description Only items whose files last changed on GitHub before this time */
+                updated_before?: string | null;
             };
             header?: never;
             path?: never;
@@ -558,16 +575,22 @@ export interface operations {
     list_agents: {
         parameters: {
             query?: {
-                /** @description Full-text search */
-                q?: string | null;
                 category?: string | null;
-                model_family?: components["schemas"]["ModelFamily"] | null;
                 sort?: components["schemas"]["ItemListSort"];
                 /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
                 per_repo?: number | null;
                 /** @description 1-based page number */
                 page?: number;
                 page_size?: number;
+                /** @description Full-text search */
+                q?: string | null;
+                model_family?: components["schemas"]["ModelFamily"] | null;
+                /** @description Only items of this GitHub owner (`acme`) or repository (`acme/tools`) */
+                repository?: string | null;
+                /** @description Only items whose files changed on GitHub at or after this time */
+                updated_after?: string | null;
+                /** @description Only items whose files last changed on GitHub before this time */
+                updated_before?: string | null;
             };
             header?: never;
             path?: never;

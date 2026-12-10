@@ -1,5 +1,6 @@
 """Data access for indexed skills and agents (`skills` / `agents` collections)."""
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -33,6 +34,8 @@ class ItemSort(StrEnum):
     RELEVANCE = "relevance"
     NAME = "name"
     RECENT = "recent"
+    # Most recently changed on GitHub first; items whose date is unknown come last.
+    UPDATED = "updated"
     CATEGORY = "category"
 
 
@@ -41,6 +44,11 @@ class ItemFilter:
     category: str | None = None
     model_family: ModelFamily | None = None
     repo_full_name: str | None = None
+    # An owner (`acme`) or a full name (`acme/tools`), matched case-insensitively like GitHub.
+    repository: str | None = None
+    # Bounds on `last_activity_at`; items whose date is unknown never match a bound.
+    updated_after: datetime | None = None
+    updated_before: datetime | None = None
     q: str | None = None
 
     def to_query(self) -> MongoDocument:
@@ -52,6 +60,19 @@ class ItemFilter:
             query["model_families"] = self.model_family.value
         if self.repo_full_name is not None:
             query["repo_full_name"] = self.repo_full_name
+        if self.repository:
+            # Anchored, so the `repo_full_name` index bounds the scan; the end anchors the name
+            # (`acme/tools` must not match `acme/tools-extra`) or the owner (`acme/...`).
+            end = "$" if "/" in self.repository else "/"
+            pattern = f"^{re.escape(self.repository)}{end}"
+            query["repo_full_name"] = {"$regex": pattern, "$options": "i"}
+        activity: MongoDocument = {}
+        if self.updated_after is not None:
+            activity["$gte"] = self.updated_after
+        if self.updated_before is not None:
+            activity["$lt"] = self.updated_before
+        if activity:
+            query["last_activity_at"] = activity
         if self.q:
             query["$text"] = {"$search": self.q}
         return query
@@ -101,6 +122,8 @@ def _sort_spec(sort: ItemSort, *, relevance: bool) -> list[tuple[str, int]]:
         return [("category", ASCENDING), ("name", ASCENDING), ("_id", ASCENDING)]
     if sort is ItemSort.RECENT:
         return [("indexed_at", DESCENDING), ("_id", ASCENDING)]
+    if sort is ItemSort.UPDATED:
+        return [("last_activity_at", DESCENDING), ("_id", ASCENDING)]
     return [("name", ASCENDING), ("_id", ASCENDING)]
 
 
@@ -184,13 +207,11 @@ class ItemRepository:
         return CatalogItemRead.model_validate(_with_id(document, self._kind))
 
     async def category_counts(
-        self, model_family: ModelFamily | None, *, skip: int, limit: int
+        self, item_filter: ItemFilter, *, skip: int, limit: int
     ) -> tuple[list[tuple[str, int]], int]:
-        match: MongoDocument = {"is_primary": True}
-        if model_family is not None:
-            match["model_families"] = model_family.value
+        """Categories holding at least one item that matches the filter, with how many."""
         pipeline: list[MongoDocument] = [
-            {"$match": match},
+            {"$match": item_filter.to_query()},
             {"$group": {"_id": "$category", "count": {"$sum": 1}}},
             {"$sort": {"_id": 1}},
             {

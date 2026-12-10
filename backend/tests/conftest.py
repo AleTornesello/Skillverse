@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import app.main
 from app.core.config import Settings
 from app.main import create_app
 
@@ -11,7 +12,17 @@ from app.main import create_app
 @pytest.fixture
 def settings() -> Settings:
     # Never point tests at a dev or prod database.
-    return Settings(mongodb_db_name="skillverse_test", web_dist_dir=None)
+    return Settings(mongodb_db_name="skillverse_test", web_dist_dir=None, github_token=None)
+
+
+@pytest.fixture(autouse=True)
+def _skip_index_creation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """API tests replace the data layer with fakes, so startup must not need MongoDB."""
+
+    async def no_op(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr(app.main, "ensure_indexes", no_op)
 
 
 @pytest.fixture

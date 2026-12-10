@@ -1,0 +1,77 @@
+import type { CatalogItemSummary, ItemKind, ModelFamily, Tool } from '../api/catalog'
+
+export type KindPath = 'skills' | 'agents'
+
+export const KIND_BY_PATH: Record<KindPath, ItemKind> = { skills: 'skill', agents: 'agent' }
+export const PATH_BY_KIND: Record<ItemKind, KindPath> = { skill: 'skills', agent: 'agents' }
+export const KIND_LABELS: Record<ItemKind, { singular: string; plural: string }> = {
+  skill: { singular: 'Skill', plural: 'Skills' },
+  agent: { singular: 'Agent', plural: 'Agents' },
+}
+
+export function kindFromPath(value: string | undefined): ItemKind | undefined {
+  return value === 'skills' || value === 'agents' ? KIND_BY_PATH[value] : undefined
+}
+
+export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {
+  claude: 'Claude',
+  gpt: 'GPT',
+  gemini: 'Gemini',
+  deepseek: 'DeepSeek',
+  qwen: 'Qwen',
+  llama: 'Llama',
+  mistral: 'Mistral',
+  grok: 'Grok',
+  unknown: 'Unspecified model',
+}
+
+export const MODEL_FAMILIES = Object.keys(MODEL_FAMILY_LABELS) as ModelFamily[]
+
+export function parseModelFamily(value: string | null): ModelFamily | undefined {
+  return MODEL_FAMILIES.find((family) => family === value)
+}
+
+export const TOOL_LABELS: Record<Tool, string> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  'gemini-cli': 'Gemini CLI',
+  'github-copilot': 'GitHub Copilot',
+  cursor: 'Cursor',
+  opencode: 'opencode',
+  windsurf: 'Windsurf',
+  unknown: 'Unknown tool',
+}
+
+const ACRONYMS = new Set(['ai', 'api', 'cd', 'ci', 'llm', 'qa', 'seo', 'sql', 'ui', 'ux'])
+
+/** Fallback label for a category slug when the API's display name is not at hand. */
+export function categoryLabel(slug: string): string {
+  const words = slug
+    .split('-')
+    .filter(Boolean)
+    .map((word) => (ACRONYMS.has(word) ? word.toUpperCase() : word))
+  const [first, ...rest] = words
+  if (first === undefined) return slug
+  return [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(' ')
+}
+
+export interface CategoryGroup {
+  category: string
+  items: CatalogItemSummary[]
+}
+
+/** Groups items by category, keeping the API order (category, then name). */
+export function groupByCategory(items: CatalogItemSummary[]): CategoryGroup[] {
+  const groups = new Map<string, CatalogItemSummary[]>()
+  for (const item of items) {
+    const group = groups.get(item.category)
+    if (group) group.push(item)
+    else groups.set(item.category, [item])
+  }
+  return [...groups].map(([category, groupItems]) => ({ category, items: groupItems }))
+}
+
+export function repositoryUrl(item: Pick<CatalogItemSummary, 'repo_full_name' | 'kind' | 'id'>) {
+  const params = new URLSearchParams({ kind: item.kind, item: item.id })
+  return `/repositories/${item.repo_full_name}?${params.toString()}`
+}

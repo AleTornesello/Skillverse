@@ -1,0 +1,217 @@
+"""Write side of the catalog: discovers repositories on GitHub and indexes their skills/agents.
+
+Runs as a worker job (see `app.scan`), never inside a user request.
+"""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from app.integrations.github.client import (
+    GitHubClient,
+    GitHubError,
+    GitHubRateLimitError,
+)
+from app.integrations.github.models import GitHubRepository
+from app.integrations.github.parsers import detect_candidate, parse_definition
+from app.models.catalog import CatalogItemDocument, ItemKind, RepositoryDocument
+from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.repositories.index_jobs import IndexJobRepository
+from app.repositories.items import ItemRepository
+from app.repositories.source_repositories import SourceRepositoryRepository
+
+logger = logging.getLogger(__name__)
+
+_SEARCH_PAGE_SIZE = 100
+# GitHub never returns more than 1,000 code search results (10 pages of 100).
+_SEARCH_MAX_PAGES = 10
+
+
+@dataclass(frozen=True)
+class IndexerOptions:
+    queries: list[str]
+    search_max_pages: int
+    max_repositories: int
+    max_file_bytes: int
+
+
+@dataclass(frozen=True)
+class RepositoryResult:
+    unchanged: bool
+    upserted: int = 0
+    removed: int = 0
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class IndexerService:
+    def __init__(
+        self,
+        github: GitHubClient,
+        items: dict[ItemKind, ItemRepository],
+        repositories: SourceRepositoryRepository,
+        jobs: IndexJobRepository,
+        options: IndexerOptions,
+        clock: Callable[[], datetime] = _utcnow,
+    ) -> None:
+        self._github = github
+        self._items = items
+        self._repositories = repositories
+        self._jobs = jobs
+        self._options = options
+        self._clock = clock
+
+    async def run(self, *, force: bool = False) -> IndexJobStatus:
+        """Run one scan: search GitHub, then (re)index every repository found."""
+        started_at = self._clock()
+        stats = IndexJobStats()
+        job_id = await self._jobs.create(
+            IndexJobDocument(
+                status=IndexJobStatus.RUNNING,
+                queries=self._options.queries,
+                stats=stats,
+                started_at=started_at,
+                created_at=started_at,
+                updated_at=started_at,
+            )
+        )
+        status = IndexJobStatus.SUCCEEDED
+        error: str | None = None
+        try:
+            full_names = await self.discover_repositories()
+            stats.repositories_found = len(full_names)
+            for full_name in full_names:
+                try:
+                    result = await self.index_repository(full_name, force=force)
+                except GitHubRateLimitError:
+                    raise
+                except GitHubError as exc:
+                    stats.repositories_failed += 1
+                    logger.warning(
+                        "repository indexing failed",
+                        extra={"repository": full_name, "error": str(exc)},
+                    )
+                    continue
+                if result.unchanged:
+                    stats.repositories_unchanged += 1
+                else:
+                    stats.repositories_indexed += 1
+                stats.items_upserted += result.upserted
+                stats.items_removed += result.removed
+        except GitHubRateLimitError as exc:
+            status, error = IndexJobStatus.PARTIAL, str(exc)
+            logger.warning("scan stopped by rate limit", extra={"error": error})
+        except GitHubError as exc:
+            status, error = IndexJobStatus.FAILED, str(exc)
+            logger.error("scan failed", extra={"error": error})
+        if status is IndexJobStatus.SUCCEEDED and stats.repositories_failed:
+            status = IndexJobStatus.PARTIAL
+
+        await self._jobs.finish(
+            job_id, status=status, stats=stats, error=error, finished_at=self._clock()
+        )
+        logger.info("scan finished", extra={"status": status.value, **stats.model_dump()})
+        return status
+
+    async def discover_repositories(self) -> list[str]:
+        """Public repositories matching any configured code search query, in discovery order."""
+        found: dict[str, None] = {}
+        for query in self._options.queries:
+            await self._search_query(query, found)
+            if len(found) >= self._options.max_repositories:
+                break
+        return list(found)[: self._options.max_repositories]
+
+    async def _search_query(self, query: str, found: dict[str, None]) -> None:
+        """Add the public repositories matching `query` to `found`, page by page."""
+        max_pages = min(self._options.search_max_pages, _SEARCH_MAX_PAGES)
+        for page in range(1, max_pages + 1):
+            result = await self._github.search_code(query, page=page, per_page=_SEARCH_PAGE_SIZE)
+            for item in result.items:
+                if not item.repository.private:
+                    found.setdefault(item.repository.full_name, None)
+            if len(found) >= self._options.max_repositories:
+                return
+            if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
+                return
+
+    async def index_repository(self, full_name: str, *, force: bool = False) -> RepositoryResult:
+        repo = await self._github.get_repository(full_name)
+        if repo.private:
+            return RepositoryResult(unchanged=True)
+        # Use the canonical name GitHub returns (search results may differ in case).
+        full_name = repo.full_name
+        branch = await self._github.get_branch(full_name, repo.default_branch)
+        commit_sha = branch.commit.sha
+        if not force and await self._repositories.get_commit_sha(full_name) == commit_sha:
+            return RepositoryResult(unchanged=True)
+
+        tree = await self._github.get_tree(full_name, commit_sha)
+        if tree.truncated:
+            logger.warning("repository tree truncated", extra={"repository": full_name})
+
+        now = self._clock()
+        upserted = 0
+        for entry in tree.tree:
+            if entry.type != "blob":
+                continue
+            candidate = detect_candidate(entry.path)
+            if candidate is None:
+                continue
+            if entry.size is not None and entry.size > self._options.max_file_bytes:
+                logger.info(
+                    "skipping oversized file",
+                    extra={"repository": full_name, "path": entry.path, "size": entry.size},
+                )
+                continue
+            text = await self._github.get_file_text(full_name, entry.path, commit_sha)
+            fields = parse_definition(entry.path, text[: self._options.max_file_bytes], candidate)
+            if fields is None:
+                continue
+            await self._items[candidate.kind].upsert(
+                CatalogItemDocument(
+                    **fields.model_dump(),
+                    repo_full_name=full_name,
+                    path=entry.path,
+                    commit_sha=commit_sha,
+                    html_url=f"{repo.html_url}/blob/{commit_sha}/{entry.path}",
+                    indexed_at=now,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            upserted += 1
+
+        removed = 0
+        counts: dict[ItemKind, int] = {}
+        for kind, repository in self._items.items():
+            removed += await repository.delete_stale(full_name, commit_sha)
+            counts[kind] = await repository.count_for_repository(full_name)
+
+        await self._repositories.upsert(self._repository_document(repo, commit_sha, counts, now))
+        return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
+
+    @staticmethod
+    def _repository_document(
+        repo: GitHubRepository, commit_sha: str, counts: dict[ItemKind, int], now: datetime
+    ) -> RepositoryDocument:
+        return RepositoryDocument(
+            full_name=repo.full_name,
+            owner=repo.owner.login,
+            name=repo.name,
+            description=repo.description,
+            html_url=repo.html_url,
+            default_branch=repo.default_branch,
+            stars=repo.stargazers_count,
+            language=repo.language,
+            topics=repo.topics,
+            commit_sha=commit_sha,
+            skills_count=counts.get(ItemKind.SKILL, 0),
+            agents_count=counts.get(ItemKind.AGENT, 0),
+            indexed_at=now,
+            created_at=now,
+            updated_at=now,
+        )

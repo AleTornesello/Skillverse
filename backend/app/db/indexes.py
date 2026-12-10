@@ -1,12 +1,40 @@
 """All MongoDB index definitions live here and are created idempotently at startup."""
 
-from pymongo import IndexModel
+from pymongo import ASCENDING, DESCENDING, TEXT, IndexModel
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.db import collections
 from app.db.client import MongoDocument
 
+
+def _item_indexes() -> list[IndexModel]:
+    return [
+        # Unique key for upserts, and per-repository listing.
+        IndexModel([("repo_full_name", ASCENDING), ("path", ASCENDING)], unique=True),
+        # Repository detail page: items of one repo grouped by category, sorted by name.
+        IndexModel([("repo_full_name", ASCENDING), ("category", ASCENDING), ("name", ASCENDING)]),
+        # Browse by category (and the category facet), sorted by name or recency.
+        IndexModel([("category", ASCENDING), ("name", ASCENDING)]),
+        IndexModel([("category", ASCENDING), ("indexed_at", DESCENDING)]),
+        IndexModel([("model_family", ASCENDING), ("category", ASCENDING), ("name", ASCENDING)]),
+        IndexModel([("name", ASCENDING)]),
+        IndexModel([("indexed_at", DESCENDING)]),
+        # Full-text search.
+        IndexModel(
+            [("name", TEXT), ("description", TEXT), ("tags", TEXT)],
+            weights={"name": 10, "tags": 5, "description": 1},
+            name="item_text",
+        ),
+    ]
+
+
 # Collection name -> indexes. Every query pattern that filters or sorts needs an entry here.
-INDEXES: dict[str, list[IndexModel]] = {}
+INDEXES: dict[str, list[IndexModel]] = {
+    collections.SKILLS: _item_indexes(),
+    collections.AGENTS: _item_indexes(),
+    collections.REPOSITORIES: [IndexModel([("full_name", ASCENDING)], unique=True)],
+    collections.INDEX_JOBS: [IndexModel([("started_at", DESCENDING)])],
+}
 
 
 async def ensure_indexes(db: AsyncDatabase[MongoDocument]) -> None:

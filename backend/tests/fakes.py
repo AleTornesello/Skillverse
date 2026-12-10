@@ -1,0 +1,135 @@
+"""In-memory stand-ins for the Mongo repositories, for tests that need no database.
+
+They mirror the public methods of the real repositories in `app.repositories`; the real ones
+are covered against MongoDB in `test_repositories_mongo.py`.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from app.models.catalog import (
+    CatalogItemDocument,
+    CatalogItemRead,
+    CatalogItemSummary,
+    ItemKind,
+    ModelFamily,
+    RepositoryDocument,
+    RepositoryRead,
+)
+from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.repositories.items import ItemFilter, ItemSort
+
+
+class FakeItemRepository:
+    def __init__(self, kind: ItemKind) -> None:
+        self.kind = kind
+        self.documents: dict[str, CatalogItemDocument] = {}  # id -> document
+        self._next_id = 0
+
+    def _id_for(self, repo_full_name: str, path: str) -> str | None:
+        for item_id, doc in self.documents.items():
+            if doc.repo_full_name == repo_full_name and doc.path == path:
+                return item_id
+        return None
+
+    def _read(self, item_id: str) -> CatalogItemRead:
+        data: dict[str, Any] = self.documents[item_id].model_dump()
+        return CatalogItemRead.model_validate({**data, "id": item_id, "kind": self.kind})
+
+    async def find(
+        self, item_filter: ItemFilter, *, sort: ItemSort, skip: int, limit: int
+    ) -> tuple[list[CatalogItemSummary], int]:
+        def matches(doc: CatalogItemDocument) -> bool:
+            f = item_filter
+            return (
+                (f.category is None or doc.category == f.category)
+                and (f.model_family is None or doc.model_family == f.model_family)
+                and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
+                and (not f.q or f.q.lower() in f"{doc.name} {doc.description}".lower())
+            )
+
+        ids = [item_id for item_id, doc in self.documents.items() if matches(doc)]
+        if sort is ItemSort.CATEGORY:
+            ids.sort(key=lambda i: (self.documents[i].category, self.documents[i].name))
+        elif sort is ItemSort.RECENT:
+            ids.sort(key=lambda i: self.documents[i].indexed_at, reverse=True)
+        else:
+            ids.sort(key=lambda i: self.documents[i].name)
+        page = [CatalogItemSummary.model_validate(self._read(i).model_dump()) for i in ids]
+        return page[skip : skip + limit], len(ids)
+
+    async def get(self, item_id: str) -> CatalogItemRead | None:
+        return self._read(item_id) if item_id in self.documents else None
+
+    async def category_counts(
+        self, model_family: ModelFamily | None, *, skip: int, limit: int
+    ) -> tuple[list[tuple[str, int]], int]:
+        counts: dict[str, int] = {}
+        for doc in self.documents.values():
+            if model_family is None or doc.model_family == model_family:
+                counts[doc.category] = counts.get(doc.category, 0) + 1
+        rows = sorted(counts.items())
+        return rows[skip : skip + limit], len(rows)
+
+    async def upsert(self, document: CatalogItemDocument) -> None:
+        item_id = self._id_for(document.repo_full_name, document.path)
+        if item_id is None:
+            self._next_id += 1
+            item_id = f"{self._next_id:024x}"
+        else:
+            document = document.model_copy(
+                update={"created_at": self.documents[item_id].created_at}
+            )
+        self.documents[item_id] = document
+
+    async def delete_stale(self, repo_full_name: str, commit_sha: str) -> int:
+        stale = [
+            item_id
+            for item_id, doc in self.documents.items()
+            if doc.repo_full_name == repo_full_name and doc.commit_sha != commit_sha
+        ]
+        for item_id in stale:
+            del self.documents[item_id]
+        return len(stale)
+
+    async def count_for_repository(self, repo_full_name: str) -> int:
+        return sum(1 for d in self.documents.values() if d.repo_full_name == repo_full_name)
+
+
+class FakeSourceRepositoryRepository:
+    def __init__(self) -> None:
+        self.documents: dict[str, RepositoryDocument] = {}
+
+    async def get(self, full_name: str) -> RepositoryRead | None:
+        doc = self.documents.get(full_name)
+        return None if doc is None else RepositoryRead.model_validate(doc.model_dump())
+
+    async def get_commit_sha(self, full_name: str) -> str | None:
+        doc = self.documents.get(full_name)
+        return None if doc is None else doc.commit_sha
+
+    async def upsert(self, document: RepositoryDocument) -> None:
+        self.documents[document.full_name] = document
+
+
+class FakeIndexJobRepository:
+    def __init__(self) -> None:
+        self.jobs: dict[str, IndexJobDocument] = {}
+
+    async def create(self, document: IndexJobDocument) -> str:
+        job_id = str(len(self.jobs) + 1)
+        self.jobs[job_id] = document
+        return job_id
+
+    async def finish(
+        self,
+        job_id: str,
+        *,
+        status: IndexJobStatus,
+        stats: IndexJobStats,
+        error: str | None,
+        finished_at: datetime,
+    ) -> None:
+        self.jobs[job_id] = self.jobs[job_id].model_copy(
+            update={"status": status, "stats": stats, "error": error, "finished_at": finished_at}
+        )

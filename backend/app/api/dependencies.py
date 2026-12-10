@@ -1,0 +1,28 @@
+"""FastAPI dependencies that wire repositories and services for request handlers."""
+
+from typing import Annotated, cast
+
+from fastapi import Depends, Request
+from pymongo.asynchronous.database import AsyncDatabase
+
+from app.db.client import MongoDocument
+from app.models.catalog import ItemKind
+from app.repositories.items import ItemRepository
+from app.repositories.source_repositories import SourceRepositoryRepository
+from app.services.catalog import CatalogService
+
+
+def get_db(request: Request) -> AsyncDatabase[MongoDocument]:
+    return cast(AsyncDatabase[MongoDocument], request.app.state.db)
+
+
+def get_catalog_service(
+    db: Annotated[AsyncDatabase[MongoDocument], Depends(get_db)],
+) -> CatalogService:
+    return CatalogService(
+        items={kind: ItemRepository(db, kind) for kind in ItemKind},
+        repositories=SourceRepositoryRepository(db),
+    )
+
+
+CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]

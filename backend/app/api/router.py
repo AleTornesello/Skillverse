@@ -1,8 +1,14 @@
 from fastapi import APIRouter
 
-from app.api import health
+from app.api import categories, health, repositories
+from app.api.items import create_items_router
+from app.models.catalog import ItemKind
 
 API_PREFIX = "/api/v1"
 
 api_router = APIRouter(prefix=API_PREFIX)
 api_router.include_router(health.router)
+api_router.include_router(categories.router)
+for _kind in ItemKind:
+    api_router.include_router(create_items_router(_kind))
+api_router.include_router(repositories.router)

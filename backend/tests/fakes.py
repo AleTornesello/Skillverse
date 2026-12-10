@@ -4,6 +4,7 @@ They mirror the public methods of the real repositories in `app.repositories`; t
 are covered against MongoDB in `test_repositories_mongo.py`.
 """
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -17,6 +18,7 @@ from app.models.catalog import (
     ModelFamily,
     RepositoryDocument,
     RepositoryRead,
+    Tool,
 )
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.items import ItemFilter, ItemSort, StoredVariant
@@ -94,6 +96,22 @@ class FakeItemRepository:
         for item_id in stale:
             del self.documents[item_id]
         return len(stale)
+
+    async def set_tool_by_path(self, path_pattern: str, tool: Tool, family: ModelFamily) -> int:
+        matched = [i for i, d in self.documents.items() if re.search(path_pattern, d.path)]
+        for item_id in matched:
+            self.documents[item_id] = self.documents[item_id].model_copy(
+                update={"tool": tool, "model_family": family}
+            )
+        return len(matched)
+
+    async def set_model_family(self, item_ids: list[str], family: ModelFamily) -> int:
+        changed = [i for i in item_ids if i in self.documents]
+        for item_id in changed:
+            self.documents[item_id] = self.documents[item_id].model_copy(
+                update={"model_family": family}
+            )
+        return len(changed)
 
     async def list_paths(self) -> list[tuple[str, str, str]]:
         return [(i, d.repo_full_name, d.path) for i, d in self.documents.items()]

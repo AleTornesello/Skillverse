@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 
 import type { CatalogItemSummary } from '../../api/catalog'
-import { ModelChip } from '../../components/ModelChip'
+import { ModelChipStack } from '../../components/ModelChipStack'
 import { categoryLabel, groupByCategory, repositoryUrl } from '../../lib/catalog'
 
 interface RepositoryItemsNavProps {
@@ -30,15 +30,13 @@ export function RepositoryItemsNav({
                   replace
                 >
                   <span className="repo-nav__name">{item.name}</span>
-                  <span className="repo-nav__models">
-                    {item.variants.length > 0
-                      ? item.variants.map((variant) => (
-                          <ModelChip key={variant.path} family={variant.model_family} />
-                        ))
-                      : item.model_families.map((family) => (
-                          <ModelChip key={family} family={family} />
-                        ))}
-                  </span>
+                  <ModelChipStack
+                    chips={
+                      item.variants.length > 0
+                        ? item.variants.map((v) => ({ key: v.path, family: v.model_family }))
+                        : item.model_families.map((family) => ({ key: family, family }))
+                    }
+                  />
                 </Link>
               </li>
             ))}

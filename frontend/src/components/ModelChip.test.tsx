@@ -20,6 +20,18 @@ describe('ModelChip', () => {
     ).not.toBeNull()
   })
 
+  it('shows the letters OC for opencode items', () => {
+    render(<ModelChip family="opencode" />)
+
+    expect(screen.getByRole('img', { name: 'Made for: opencode' })).toHaveTextContent('OC')
+  })
+
+  it('shows the letter Q for Qoder items', () => {
+    render(<ModelChip family="qoder" />)
+
+    expect(screen.getByRole('img', { name: 'Made for: Qoder' })).toHaveTextContent('Q')
+  })
+
   it('shows the family name when labelled', () => {
     render(<ModelChip family="copilot" model="gpt-4.1" labelled />)
 

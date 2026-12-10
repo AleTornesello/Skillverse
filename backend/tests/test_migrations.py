@@ -1,11 +1,15 @@
+import importlib.util
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pymongo.asynchronous.database import AsyncDatabase
 
 import app.main
 from app.db.client import MongoDocument
+from app.models.catalog import ModelFamily, Tool
 from app.services.migrations import (
     Migration,
     MigrationError,
@@ -13,6 +17,7 @@ from app.services.migrations import (
     MigrationRunner,
     discover_migrations,
 )
+from app.services.tool_folders import folder_pattern
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 DB: AsyncDatabase[MongoDocument] = object()  # type: ignore[assignment]  # never touched
@@ -157,31 +162,40 @@ async def test_startup_keeps_serving_when_a_migration_fails(
     assert "migrations failed" in caplog.text
 
 
-def test_tool_folder_migration_matches_only_tool_folders() -> None:
-    import importlib.util
-    import re
-
-    from app.models.catalog import Tool
+def _load_migration(name: str) -> Any:
     from app.services.migrations import MIGRATIONS_DIR, discover_migrations
 
-    names = [m.name for m in discover_migrations(MIGRATIONS_DIR)]
-    assert "0002_mark_tool_folder_items" in names
-
-    path = MIGRATIONS_DIR / "0002_mark_tool_folder_items.py"
-    spec = importlib.util.spec_from_file_location("m0002", path)
+    assert name in [m.name for m in discover_migrations(MIGRATIONS_DIR)]
+    spec = importlib.util.spec_from_file_location(f"m_{name}", MIGRATIONS_DIR / f"{name}.py")
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
 
-    def tool_for(file_path: str) -> Tool | None:
-        for pattern, (tool, _) in module.TOOL_FOLDERS.items():
-            if re.search(pattern, file_path):
-                return tool
-        return None
 
-    assert tool_for(".github/agents/planner.agent.md") is Tool.GITHUB_COPILOT
-    assert tool_for("plugins/x/.github/skills/a/SKILL.md") is Tool.GITHUB_COPILOT
-    assert tool_for(".cursor/skills/a11y-audit/SKILL.md") is Tool.CURSOR
-    assert tool_for(".claude/agents/github.md") is None
-    assert tool_for("my.cursor/agents/a.md") is None
+def _tool_for(folders: dict[str, tuple[Tool, ModelFamily]], file_path: str) -> Tool | None:
+    for folder, (tool, _) in folders.items():
+        if re.search(folder_pattern(folder), file_path):
+            return tool
+    return None
+
+
+def test_tool_folder_migration_matches_only_tool_folders() -> None:
+    folders = _load_migration("0002_mark_tool_folder_items").TOOL_FOLDERS
+
+    assert _tool_for(folders, ".github/agents/planner.agent.md") is Tool.GITHUB_COPILOT
+    assert _tool_for(folders, "plugins/x/.github/skills/a/SKILL.md") is Tool.GITHUB_COPILOT
+    assert _tool_for(folders, ".cursor/skills/a11y-audit/SKILL.md") is Tool.CURSOR
+    assert _tool_for(folders, ".claude/agents/github.md") is None
+    assert _tool_for(folders, "my.cursor/agents/a.md") is None
+
+
+def test_opencode_and_qoder_migration_marks_their_folders() -> None:
+    folders = _load_migration("0003_mark_opencode_and_qoder_items").TOOL_FOLDERS
+
+    assert _tool_for(folders, ".opencode/agent/review.md") is Tool.OPENCODE
+    assert _tool_for(folders, ".qoder/agents/reviewer.md") is Tool.QODER
+    assert _tool_for(folders, ".qoder/skills/pdf/SKILL.md") is Tool.QODER
+    assert _tool_for(folders, "xqoder/agents/a.md") is None
+    assert _tool_for(folders, ".cursor/skills/a/SKILL.md") is None

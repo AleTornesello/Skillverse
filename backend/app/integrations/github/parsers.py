@@ -32,6 +32,7 @@ _TOOL_DIRECTORIES: dict[str, Tool] = {
     ".github": Tool.GITHUB_COPILOT,
     ".cursor": Tool.CURSOR,
     ".opencode": Tool.OPENCODE,
+    ".qoder": Tool.QODER,
     ".windsurf": Tool.WINDSURF,
 }
 
@@ -46,6 +47,8 @@ _TOOL_MODEL_FAMILY: dict[Tool, ModelFamily] = {
 _TOOL_OWNED_FAMILY: dict[Tool, ModelFamily] = {
     Tool.GITHUB_COPILOT: ModelFamily.COPILOT,
     Tool.CURSOR: ModelFamily.CURSOR,
+    Tool.OPENCODE: ModelFamily.OPENCODE,
+    Tool.QODER: ModelFamily.QODER,
 }
 
 # Substrings of a `model:` value -> family. Claude Code aliases (sonnet, opus, haiku) included.
@@ -90,9 +93,9 @@ def detect_tool(path: str) -> Tool:
     return Tool.UNKNOWN
 
 
-def detect_model_family(model: str | None, tool: Tool, kind: ItemKind) -> ModelFamily:
-    # Copilot and Cursor pick the model themselves, so their items belong to the tool even when
-    # they name a model.
+def detect_model_family(model: str | None, tool: Tool) -> ModelFamily:
+    # Copilot, Cursor and opencode pick the model themselves, so their items belong to the tool
+    # even when they name a model.
     tool_owned = _TOOL_OWNED_FAMILY.get(tool)
     if tool_owned is not None:
         return tool_owned
@@ -101,13 +104,8 @@ def detect_model_family(model: str | None, tool: Tool, kind: ItemKind) -> ModelF
         for pattern, family in _MODEL_PATTERNS:
             if pattern.search(lowered):
                 return family
-    tool_family = _TOOL_MODEL_FAMILY.get(tool)
-    if tool_family is not None:
-        return tool_family
-    # SKILL.md is the Agent Skills format introduced by Anthropic for Claude.
-    if kind is ItemKind.SKILL and tool is Tool.UNKNOWN:
-        return ModelFamily.CLAUDE
-    return ModelFamily.UNKNOWN
+    # A SKILL.md outside a known tool folder says nothing about its model: many tools read it.
+    return _TOOL_MODEL_FAMILY.get(tool, ModelFamily.UNKNOWN)
 
 
 def slugify(value: str) -> str:
@@ -192,7 +190,7 @@ def parse_definition(path: str, text: str, candidate: Candidate) -> CatalogItemF
         category=category,
         tags=_tags(frontmatter.get("tags")),
         tool=candidate.tool,
-        model_family=detect_model_family(model, candidate.tool, candidate.kind),
+        model_family=detect_model_family(model, candidate.tool),
         model=model,
         frontmatter=flat_frontmatter,
         body=body.strip(),

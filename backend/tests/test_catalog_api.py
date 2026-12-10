@@ -166,6 +166,29 @@ def test_list_agents_sorted_by_recent(api: TestClient) -> None:
     assert names(response.json())[-1] == "alpha-tester"
 
 
+def test_list_agents_spread_across_repositories(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"per_repo": 1, "page_size": 2})
+
+    body = response.json()
+    assert response.status_code == 200
+    # Plain name order would be alpha, bug, other, zeta: acme/tools would fill the page.
+    assert names(body) == ["alpha-tester", "other-repo-qa"]
+    assert body["total"] == 4
+
+
+def test_list_agents_spread_keeps_paging_through_every_item(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"per_repo": 1, "page": 2, "page_size": 2})
+
+    assert names(response.json()) == ["bug-hunter", "zeta-tester"]
+
+
+def test_list_agents_rejects_invalid_per_repo(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"per_repo": 0})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
 def test_list_agents_rejects_oversized_page(api: TestClient) -> None:
     response = api.get("/api/v1/agents", params={"page_size": 101})
 

@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.api.dependencies import CatalogServiceDep
-from app.api.params import PaginationDep
+from app.api.params import MAX_PAGE_SIZE, PaginationDep
 from app.models.catalog import CatalogItemRead, CatalogItemSummary, ItemKind, ModelFamily, Page
 from app.models.errors import ErrorResponse
 from app.repositories.items import ItemFilter, ItemSort
@@ -35,6 +35,18 @@ def create_items_router(kind: ItemKind) -> APIRouter:
         category: Annotated[str | None, Query(max_length=100)] = None,
         model_family: ModelFamily | None = None,
         sort: ItemListSort = ItemListSort.NAME,
+        per_repo: Annotated[
+            int | None,
+            Query(
+                ge=1,
+                le=MAX_PAGE_SIZE,
+                description=(
+                    "Spread results across repositories: list items in rounds where each "
+                    "repository contributes at most this many, so one large repository cannot "
+                    "fill a page. Omit to list in plain sort order."
+                ),
+            ),
+        ] = None,
     ) -> Page[CatalogItemSummary]:
         return await service.list_items(
             kind,
@@ -42,6 +54,7 @@ def create_items_router(kind: ItemKind) -> APIRouter:
             sort=ItemSort(sort.value),
             page=pagination.page,
             page_size=pagination.page_size,
+            per_repo=per_repo,
         )
 
     @router.get(

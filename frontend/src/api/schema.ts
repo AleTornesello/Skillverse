@@ -330,7 +330,7 @@ export interface components {
          * @description The AI model family an item targets (from its `model` field or its tool).
          * @enum {string}
          */
-        ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "opencode" | "qoder" | "unknown";
+        ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "unknown";
         /** Page[CatalogItemSummary] */
         Page_CatalogItemSummary_: {
             /** Items */
@@ -390,7 +390,7 @@ export interface components {
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
          * @enum {string}
          */
-        Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "windsurf" | "unknown";
+        Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "windsurf" | "unknown";
         /** ValidationError */
         ValidationError: {
             /** Location */

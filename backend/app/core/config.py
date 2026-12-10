@@ -2,8 +2,10 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -18,6 +20,27 @@ class Settings(BaseSettings):
     # Directory holding the built web app (`frontend/dist`). When unset, the API does not
     # serve the web app; in development the Vite dev server serves it instead.
     web_dist_dir: Path | None = None
+
+    # GitHub scanner. A token is required: the code search API rejects anonymous calls.
+    github_token: SecretStr | None = None
+    github_api_url: str = "https://api.github.com"
+    # Code search "dorks" used to discover repositories, comma separated in the environment.
+    github_scan_queries: Annotated[list[str], NoDecode] = [
+        "path:.claude/agents",
+        "filename:SKILL.md",
+    ]
+    github_search_max_pages: int = 3
+    github_max_repositories_per_scan: int = 200
+    github_max_file_bytes: int = 256 * 1024
+    # Longest wait, in seconds, the scanner accepts when GitHub asks it to back off.
+    github_max_backoff_seconds: float = 120.0
+
+    @field_validator("github_scan_queries", mode="before")
+    @classmethod
+    def _split_queries(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [q.strip() for q in value.split(",") if q.strip()]
+        return value
 
 
 @lru_cache

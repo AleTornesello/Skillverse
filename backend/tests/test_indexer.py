@@ -1,0 +1,225 @@
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from app.integrations.github.client import GitHubClient
+from app.models.catalog import ItemKind, ModelFamily, Tool
+from app.models.index_job import IndexJobStatus
+from app.services.indexer import IndexerOptions, IndexerService
+from tests.fakes import FakeIndexJobRepository, FakeItemRepository, FakeSourceRepositoryRepository
+
+BASE = "https://api.github.test"
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+
+AGENT = "---\nname: bug-hunter\ndescription: Finds bugs.\ncategory: QA\n---\nHunt bugs."
+SKILL = "---\nname: pdf\ndescription: Edit PDFs.\n---\nUse pypdf."
+
+
+class World:
+    def __init__(self) -> None:
+        self.items = {kind: FakeItemRepository(kind) for kind in ItemKind}
+        self.repositories = FakeSourceRepositoryRepository()
+        self.jobs = FakeIndexJobRepository()
+
+    def indexer(self, **options: Any) -> IndexerService:
+        async def no_sleep(_: float) -> None:
+            return None
+
+        http = GitHubClient.create_http_client(BASE, "token")
+        defaults: dict[str, Any] = {
+            "queries": ["path:.claude/agents"],
+            "search_max_pages": 3,
+            "max_repositories": 50,
+            "max_file_bytes": 1_000,
+        }
+        return IndexerService(
+            github=GitHubClient(http, sleep=no_sleep),
+            items=self.items,  # type: ignore[arg-type]
+            repositories=self.repositories,  # type: ignore[arg-type]
+            jobs=self.jobs,  # type: ignore[arg-type]
+            options=IndexerOptions(**{**defaults, **options}),
+            clock=lambda: NOW,
+        )
+
+
+@pytest.fixture
+def world() -> World:
+    return World()
+
+
+def mock_search(*repos: tuple[str, bool], total: int | None = None) -> respx.Route:
+    items = [
+        {"path": ".claude/agents/a.md", "repository": {"full_name": name, "private": private}}
+        for name, private in repos
+    ]
+    return respx.get(f"{BASE}/search/code").mock(
+        return_value=httpx.Response(
+            200, json={"total_count": total if total is not None else len(items), "items": items}
+        )
+    )
+
+
+def mock_repository(full_name: str, sha: str, files: dict[str, str]) -> None:
+    owner, name = full_name.split("/")
+    respx.get(f"{BASE}/repos/{full_name}").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "full_name": full_name,
+                "name": name,
+                "owner": {"login": owner},
+                "private": False,
+                "html_url": f"https://github.com/{full_name}",
+                "description": "Demo",
+                "default_branch": "main",
+                "stargazers_count": 42,
+                "topics": ["claude"],
+            },
+        )
+    )
+    respx.get(f"{BASE}/repos/{full_name}/branches/main").mock(
+        return_value=httpx.Response(200, json={"name": "main", "commit": {"sha": sha}})
+    )
+    tree = [{"path": path, "type": "blob", "size": len(text)} for path, text in files.items()]
+    tree.append({"path": ".claude/agents", "type": "tree"})
+    respx.get(f"{BASE}/repos/{full_name}/git/trees/{sha}").mock(
+        return_value=httpx.Response(200, json={"sha": sha, "tree": tree})
+    )
+    for path, text in files.items():
+        respx.get(f"{BASE}/repos/{full_name}/contents/{path}").mock(
+            return_value=httpx.Response(200, text=text)
+        )
+
+
+@respx.mock
+async def test_scan_indexes_skills_and_agents(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {
+            ".claude/agents/bug-hunter.md": AGENT,
+            "skills/pdf/SKILL.md": SKILL,
+            "README.md": "# Readme",
+        },
+    )
+
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.SUCCEEDED
+    [agent] = world.items[ItemKind.AGENT].documents.values()
+    assert agent.name == "bug-hunter"
+    assert agent.category == "qa"
+    assert agent.tool == Tool.CLAUDE_CODE
+    assert agent.model_family == ModelFamily.CLAUDE
+    assert agent.commit_sha == "sha1"
+    assert agent.html_url == "https://github.com/acme/tools/blob/sha1/.claude/agents/bug-hunter.md"
+    [skill] = world.items[ItemKind.SKILL].documents.values()
+    assert skill.name == "pdf"
+    repo = world.repositories.documents["acme/tools"]
+    assert (repo.skills_count, repo.agents_count, repo.stars) == (1, 1, 42)
+    [job] = world.jobs.jobs.values()
+    assert job.status is IndexJobStatus.SUCCEEDED
+    assert job.stats.items_upserted == 2
+    assert job.finished_at == NOW
+
+
+@respx.mock
+async def test_private_search_results_are_ignored(world: World) -> None:
+    mock_search(("acme/secret", True))
+
+    assert await world.indexer().discover_repositories() == []
+
+
+@respx.mock
+async def test_discovery_deduplicates_and_caps(world: World) -> None:
+    mock_search(("a/one", False), ("a/one", False), ("a/two", False), ("a/three", False))
+
+    assert await world.indexer(max_repositories=2).discover_repositories() == ["a/one", "a/two"]
+
+
+@respx.mock
+async def test_discovery_pages_until_results_run_out(world: World) -> None:
+    route = mock_search(("a/one", False), total=250)
+
+    await world.indexer(search_max_pages=10).discover_repositories()
+
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_unchanged_repository_is_skipped(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    await world.indexer().run()
+    tree_route = respx.get(f"{BASE}/repos/acme/tools/git/trees/sha1")
+    calls_before = tree_route.call_count
+
+    await world.indexer().run()
+
+    assert tree_route.call_count == calls_before
+    job = world.jobs.jobs["2"]
+    assert job.stats.repositories_unchanged == 1
+
+
+@respx.mock
+async def test_deleted_files_are_removed_on_rescan(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository(
+        "acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL, "skills/old/SKILL.md": SKILL}
+    )
+    await world.indexer().run()
+
+    mock_repository("acme/tools", "sha2", {"skills/pdf/SKILL.md": SKILL})
+    await world.indexer().run()
+
+    paths = [d.path for d in world.items[ItemKind.SKILL].documents.values()]
+    assert paths == ["skills/pdf/SKILL.md"]
+    assert world.repositories.documents["acme/tools"].skills_count == 1
+
+
+@respx.mock
+async def test_oversized_files_are_skipped(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {"skills/big/SKILL.md": SKILL + "x" * 2_000})
+
+    await world.indexer().run()
+
+    assert world.items[ItemKind.SKILL].documents == {}
+
+
+@respx.mock
+async def test_failing_repository_does_not_stop_the_scan(world: World) -> None:
+    mock_search(("acme/broken", False), ("acme/tools", False))
+    respx.get(f"{BASE}/repos/acme/broken").mock(return_value=httpx.Response(500))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.PARTIAL
+    assert world.jobs.jobs["1"].stats.repositories_failed == 1
+    assert len(world.items[ItemKind.SKILL].documents) == 1
+
+
+@respx.mock
+async def test_rate_limit_ends_the_scan_as_partial(world: World) -> None:
+    respx.get(f"{BASE}/search/code").mock(
+        return_value=httpx.Response(
+            403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "99999999999"}
+        )
+    )
+
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.PARTIAL
+    assert world.jobs.jobs["1"].error is not None
+
+
+@respx.mock
+async def test_search_failure_fails_the_scan(world: World) -> None:
+    respx.get(f"{BASE}/search/code").mock(return_value=httpx.Response(422))
+
+    assert await world.indexer().run() is IndexJobStatus.FAILED

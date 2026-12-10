@@ -98,7 +98,9 @@ def test_parse_agent_definition() -> None:
     assert fields is not None
     assert fields.name == "bug-hunter"
     assert fields.description == "Finds bugs in pull requests."
-    assert fields.category == "bug-hunting"
+    # From the name, not from the `category:` frontmatter key.
+    assert fields.category == "debugging"
+    assert fields.frontmatter["category"] == "Bug Hunting"
     assert fields.tags == ["review", "security"]
     assert fields.model == "sonnet"
     assert fields.model_family == ModelFamily.CLAUDE
@@ -120,9 +122,19 @@ def test_skill_without_frontmatter_uses_directory_name() -> None:
 
     assert fields is not None
     assert fields.name == "pdf-tools"
-    assert fields.category == UNCATEGORIZED
+    assert fields.category == "productivity"
     assert fields.description == ""
     assert fields.model_family == ModelFamily.UNKNOWN
+
+
+def test_unclear_name_is_uncategorized() -> None:
+    candidate = Candidate(ItemKind.AGENT, Tool.UNKNOWN)
+    text = "---\nname: atlas\ncategory: Testing\n---\nbody"
+
+    fields = parse_definition("agents/atlas.md", text, candidate)
+
+    assert fields is not None
+    assert fields.category == UNCATEGORIZED
 
 
 def test_long_values_are_capped() -> None:

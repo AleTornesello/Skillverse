@@ -23,6 +23,43 @@
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "api" } },
+    {
+      "source": "/(agents|skills)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|SkypeUriPreview|Pinterestbot|redditbot|Mastodon|Bluesky|Iframely|Embedly|vkShare|Viber|Snapchat).*"
+        }
+      ],
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/(agents|skills)/categories/:category",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|SkypeUriPreview|Pinterestbot|redditbot|Mastodon|Bluesky|Iframely|Embedly|vkShare|Viber|Snapchat).*"
+        }
+      ],
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/repositories/:owner/:name",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|WhatsApp|TelegramBot|Slackbot|Slack-ImgProxy|Discordbot|LinkedInBot|SkypeUriPreview|Pinterestbot|redditbot|Mastodon|Bluesky|Iframely|Embedly|vkShare|Viber|Snapchat).*"
+        }
+      ],
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/(robots\\.txt|sitemap\\.xml)",
+      "destination": { "service": "api" }
+    },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ],
   "schedules": {

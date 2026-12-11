@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { ItemVariant } from '../api/catalog'
@@ -75,6 +75,25 @@ describe('RepositoryPage', () => {
     expect(within(nav).getByRole('link', { name: /^bug-hunter/ })).toHaveAttribute(
       'aria-current',
       'page',
+    )
+  })
+
+  it('sets the title and preview tags of the shared item', async () => {
+    mockRepository()
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    await waitFor(() => {
+      expect(document.title).toBe('bug-hunter · agent in acme/tools | Skillverse')
+    })
+    const meta = (key: string) =>
+      document.head.querySelector<HTMLMetaElement>(`meta[property="${key}"]`)?.content
+    expect(meta('og:title')).toBe('bug-hunter · agent in acme/tools')
+    expect(meta('og:description')).toBe('Finds bugs in pull requests.')
+    expect(meta('og:url')).toBe(
+      `${window.location.origin}/repositories/acme/tools?kind=agent&item=a1`,
+    )
+    expect(document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href).toBe(
+      `${window.location.origin}/repositories/acme/tools?kind=agent&item=a1`,
     )
   })
 

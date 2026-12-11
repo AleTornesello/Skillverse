@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     # serve the web app; in development the Vite dev server serves it instead.
     web_dist_dir: Path | None = None
 
+    # Public address of the web app (e.g. `https://skillverse.example`), used for canonical URLs,
+    # link preview images and the sitemap. When unset, Vercel's production domain is used if
+    # available (`VERCEL_PROJECT_PRODUCTION_URL`, set by Vercel), else the request's own host.
+    public_site_url: str | None = None
+    vercel_project_production_url: str | None = None
+
     # Shared secret for `POST /api/v1/index-jobs` (sent by Vercel schedules as a bearer token).
     # When unset, scans cannot be started over HTTP.
     cron_secret: SecretStr | None = None

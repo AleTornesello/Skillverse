@@ -95,6 +95,29 @@ For now the trigger is a cron job, for example every six hours:
 | `GET /api/v1/repositories/{owner}/{name}` | Project detail |
 | `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`) | The project's items, by category |
 
+## SEO and link previews
+
+Every page has its own title, description, canonical URL, Open Graph and Twitter card tags, and
+all of them share one preview image (`frontend/public/og-image.png`, 1200x630, about 115 KB, which
+fits WhatsApp's 300 KB/600 KB limit and Telegram's large preview).
+
+- `frontend/index.html` holds the home page defaults; `%SITE_URL%` is filled at build time from
+  `VITE_SITE_URL`, or on Vercel from the production domain.
+- In the browser, `usePageMeta` (`frontend/src/lib/usePageMeta.ts`) updates the tags on each route.
+- Link preview crawlers (WhatsApp, Telegram, Slack, Facebook, X, LinkedIn, Discord…) do not run
+  JavaScript, so the API answers the page URLs for them (`backend/app/api/pages.py`): on Vercel,
+  `vercel.json` sends requests from those user agents for `/agents`, `/skills`, category pages
+  and project pages to the `api` service. A shared link to one item (`?kind=…&item=…`) previews
+  that item. When the API serves the web app itself (`WEB_DIST_DIR`), every visitor gets the app's
+  `index.html` with the page's tags filled in.
+- `GET /robots.txt` and `GET /sitemap.xml` (home, kind and category pages, every project) are
+  served by the API.
+
+Previews are cached by the apps: to refresh one, use Telegram's
+[@WebpageBot](https://t.me/WebpageBot) or Facebook's
+[Sharing Debugger](https://developers.facebook.com/tools/debug/); WhatsApp keeps previews on the device,
+so a link shared again may show the old one for a while.
+
 ## Production image
 
 ```bash
@@ -138,6 +161,7 @@ Environment variables (Project Settings → Environment Variables):
 | `GITHUB_MAX_FILE_BYTES` | no | `262144` |
 | `GITHUB_API_URL` | no | `https://api.github.com` |
 | `LOG_LEVEL` | no | `INFO` |
+| `PUBLIC_SITE_URL`, `VITE_SITE_URL` | no (default: the production domain) | `https://skillverse.example` |
 
 Do not set `WEB_DIST_DIR` or `VITE_API_BASE_URL` on Vercel: the `web` service serves the app and
 the API is on the same origin.

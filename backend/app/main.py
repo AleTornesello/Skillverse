@@ -7,6 +7,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
 from app.api.errors import register_exception_handlers
+from app.api.pages import create_pages_router
 from app.api.router import API_PREFIX, api_router
 from app.api.web import create_web_router
 from app.core.config import Settings, get_settings
@@ -59,9 +60,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(api_router)
 
-    # Registered last: its catch-all route must not shadow the API routes.
+    # Page routes give link previews their meta tags; when the API serves the web app, they
+    # fill the app's own `index.html`.
+    web_router = None
+    index_html = None
     if settings.web_dist_dir is not None:
-        app.include_router(create_web_router(settings.web_dist_dir))
+        web_router = create_web_router(settings.web_dist_dir)
+        index_html = (settings.web_dist_dir / "index.html").read_text(encoding="utf-8")
+    app.include_router(create_pages_router(index_html))
+
+    # Registered last: its catch-all route must not shadow the API or page routes.
+    if web_router is not None:
+        app.include_router(web_router)
 
     return app
 

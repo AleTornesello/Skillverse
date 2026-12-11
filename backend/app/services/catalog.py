@@ -86,3 +86,12 @@ class CatalogService:
             page=page,
             page_size=page_size,
         )
+
+    async def category_slugs(self, kind: ItemKind, *, limit: int) -> list[str]:
+        """Slugs of the categories that hold at least one item, in alphabetical order."""
+        rows, _ = await self._items[kind].category_counts(ItemFilter(), skip=0, limit=limit)
+        return [slug for slug, _ in rows]
+
+    async def repository_names(self) -> list[str]:
+        """Full names of every indexed repository."""
+        return [name for name, _ in await self._repositories.list_stars()]

@@ -454,19 +454,6 @@
   font-weight: var(--weight-semibold);
 }
 
-/* Above the title link that covers the card, so the button gets its own clicks. */
-.card__actions {
-  position: relative;
-  z-index: 1;
-  display: flex;
-}
-
-.download-button--compact {
-  min-height: 2rem;
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--text-xs);
-}
-
 .card__chips {
   display: flex;
   flex-wrap: wrap;

@@ -2,11 +2,13 @@ import { Link, NavLink, Outlet } from 'react-router'
 
 import { BrandMark } from './BrandMark'
 import { LastScan } from './LastScan'
+import { ScrollToTop } from './ScrollToTop'
 import { ThemeToggle } from './ThemeToggle'
 
 export function AppLayout() {
   return (
     <div className="app">
+      <ScrollToTop />
       <div className="app__backdrop" aria-hidden="true" />
       <header className="topbar">
         <div className="topbar__inner">

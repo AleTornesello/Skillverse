@@ -164,11 +164,27 @@ def _as_text(value: Any, limit: int) -> str | None:
 
 
 def _flatten(value: Any) -> str:
+    """One line of text for a frontmatter value; nested values in YAML flow style, so
+    `on: {issues: {types: [opened]}, workflow_dispatch: null}` reads `issues: {types: [opened]},
+    workflow_dispatch`."""
     if isinstance(value, list):
-        return ", ".join(str(v) for v in value)
+        return ", ".join(_flow(v) for v in value)
     if isinstance(value, dict):
-        return ", ".join(f"{k}: {v}" for k, v in value.items())
+        return ", ".join(_flow_entry(k, v) for k, v in value.items())
     return str(value)
+
+
+def _flow(value: Any) -> str:
+    if isinstance(value, list):
+        return f"[{', '.join(_flow(v) for v in value)}]"
+    if isinstance(value, dict):
+        return f"{{{', '.join(_flow_entry(k, v) for k, v in value.items())}}}"
+    return str(value)
+
+
+def _flow_entry(key: Any, value: Any) -> str:
+    # A key without a value (`workflow_dispatch:`) is shown alone rather than as `None`.
+    return _key(key) if value is None else f"{_key(key)}: {_flow(value)}"
 
 
 def _tags(value: Any) -> list[str]:

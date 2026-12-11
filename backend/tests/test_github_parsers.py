@@ -222,7 +222,10 @@ def test_parse_workflow_reads_triggers_engine_tools_and_outputs() -> None:
     assert fields.tool == Tool.GITHUB_AGENTIC_WORKFLOWS
     assert fields.model == "claude-sonnet-4"
     assert fields.model_family == ModelFamily.CLAUDE
-    assert fields.frontmatter["on"].startswith("issues:")
+    assert fields.frontmatter["on"] == (
+        "issues: {types: [opened]}, schedule: [{cron: 0 9 * * 1}], workflow_dispatch, "
+        "stop-after: +30d, reaction: eyes"
+    )
     assert fields.workflow is not None
     assert fields.workflow.triggers == ["issues", "schedule", "workflow_dispatch"]
     assert fields.workflow.schedules == ["0 9 * * 1"]

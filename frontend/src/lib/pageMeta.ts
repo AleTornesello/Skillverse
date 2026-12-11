@@ -28,6 +28,19 @@ export function plainDescription(text: string): string {
   return `${cut}…`
 }
 
+// Where each kind runs, for the description of its listing page.
+const KIND_TOOLS: Record<ItemKind, string> = {
+  agent: 'Claude Code, Copilot, Cursor and more',
+  skill: 'Claude Code, Copilot, Cursor and more',
+  workflow: 'GitHub Actions, with Copilot, Claude, Codex or Gemini',
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function joinWords(words: string[]): string {
+  if (words.length <= 1) return words.join('')
+  return `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`
+}
+
 function counted(n: number, kind: ItemKind): string {
   const labels = KIND_LABELS[kind]
   return `${String(n)} ${(n === 1 ? labels.singular : labels.plural).toLowerCase()}`
@@ -36,8 +49,8 @@ function counted(n: number, kind: ItemKind): string {
 export const HOME_META: PageMeta = {
   title: 'Discover AI agents and skills from GitHub',
   description:
-    'Discover AI agents and skills published on GitHub: browse by category, compare models ' +
-    'and tools, and install them in one click.',
+    'Discover AI agents, skills and agentic workflows published on GitHub: browse by category, ' +
+    'compare models and tools, and install them in one click.',
   path: '/',
 }
 
@@ -47,7 +60,7 @@ export function kindMeta(kind: ItemKind): PageMeta {
     title: `AI ${plural.toLowerCase()} by category`,
     description: plainDescription(
       `Browse open-source AI ${plural.toLowerCase()} published on GitHub, grouped by category. ` +
-        `Find the right ${singular.toLowerCase()} for Claude Code, Copilot, Cursor and more.`,
+        `Find the right ${singular.toLowerCase()} for ${KIND_TOOLS[kind]}.`,
     ),
     path: `/${PATH_BY_KIND[kind]}`,
   }
@@ -83,15 +96,17 @@ export function repositoryMeta(
       path: repositoryUrl(item),
     }
   }
-  const contents = (
-    [
-      ['agent', repository.agents_count],
-      ['skill', repository.skills_count],
-    ] as const
+  const contents = joinWords(
+    (
+      [
+        ['agent', repository.agents_count],
+        ['skill', repository.skills_count],
+        ['workflow', repository.workflows_count],
+      ] as const
+    )
+      .filter(([, count]) => count > 0)
+      .map(([kind, count]) => counted(count, kind)),
   )
-    .filter(([, count]) => count > 0)
-    .map(([kind, count]) => counted(count, kind))
-    .join(' and ')
   const summary = `${contents || 'AI agents and skills'} from ${fullName}, on Skillverse.`
   const about = repository.description?.trim()
   return {

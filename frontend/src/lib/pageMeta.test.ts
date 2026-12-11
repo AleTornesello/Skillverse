@@ -27,6 +27,19 @@ describe('page meta', () => {
     })
   })
 
+  it('describes the workflows of a project and their kind page', () => {
+    const withWorkflows = { ...repository, skills_count: 1, workflows_count: 3 }
+
+    expect(repositoryMeta(withWorkflows, undefined).description).toBe(
+      'Handy agents · 2 agents, 1 skill and 3 agentic workflows from acme/tools, on Skillverse.',
+    )
+    expect(kindMeta('workflow')).toMatchObject({
+      title: 'AI agentic workflows by category',
+      path: '/workflows',
+    })
+    expect(kindMeta('workflow').description).toContain('GitHub Actions')
+  })
+
   it('describes the item a link points to', () => {
     expect(repositoryMeta(repository, summary())).toEqual({
       title: 'bug-hunter · agent in acme/tools',

@@ -18,8 +18,8 @@ SITE_NAME = "Skillverse"
 # Keep the home page's title and description in sync with `frontend/index.html`.
 SITE_TAGLINE = "Discover AI agents and skills from GitHub"
 SITE_DESCRIPTION = (
-    "Discover AI agents and skills published on GitHub: browse by category, compare models "
-    "and tools, and install them in one click."
+    "Discover AI agents, skills and agentic workflows published on GitHub: browse by category, "
+    "compare models and tools, and install them in one click."
 )
 # URL segment of each kind in the web app (keep in sync with `PATH_BY_KIND` in the frontend).
 KIND_PATHS: dict[ItemKind, str] = {

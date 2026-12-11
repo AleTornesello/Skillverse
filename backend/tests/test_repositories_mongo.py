@@ -94,6 +94,7 @@ async def test_item_repository_round_trip(db: AsyncDatabase[MongoDocument]) -> N
         ItemFilter(repo_full_name="acme/tools"), sort=ItemSort.CATEGORY, skip=0, limit=10
     )
     assert [i.name for i in by_category] == ["gamma", "alpha", "beta"]
+    assert await repo.repository_names() == ["acme/tools"]
 
     searched, _ = await repo.find(ItemFilter(q="gamma"), sort=ItemSort.RELEVANCE, skip=0, limit=5)
     assert [i.name for i in searched] == ["gamma"]
@@ -222,9 +223,11 @@ async def test_repository_index_state_and_empty_cleanup(
 
     assert await repos.get_index_state("acme/tools") == ("sha1", ["path:.claude/agents"])
     assert await repos.get_index_state("acme/missing") is None
+    assert await repos.missing(["acme/tools", "acme/missing"]) == ["acme/missing"]
 
     await repos.update_counts("acme/tools", skills=0, agents=0)
-    assert await repos.delete_empty() == 1
+    assert await repos.delete_empty(["acme/other"]) == 0
+    assert await repos.delete_empty(["acme/tools"]) == 1
     assert await repos.get("acme/tools") is None
 
 

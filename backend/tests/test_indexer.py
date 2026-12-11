@@ -263,7 +263,7 @@ async def test_time_budget_ends_the_scan_as_partial(world: World) -> None:
         # Every reading of the clock moves time forward by one minute.
         return NOW + timedelta(minutes=next(ticks))
 
-    status = await world.indexer(clock=clock, time_budget_seconds=90).run()
+    status = await world.indexer(clock=clock, time_budget_seconds=200).run()
 
     assert status is IndexJobStatus.PARTIAL
     job = world.jobs.jobs["1"]
@@ -459,3 +459,68 @@ async def test_unchanged_repository_backfills_missing_dates(world: World) -> Non
 
     await world.indexer().run()
     assert route.call_count == commits_before + 1  # nothing left to backfill
+
+
+@respx.mock
+async def test_repository_cut_short_keeps_its_page_and_is_indexed_again(world: World) -> None:
+    mock_search(("acme/tools", False))
+    files = {"skills/pdf/SKILL.md": SKILL, "skills/zip/SKILL.md": SKILL.replace("pdf", "zip")}
+    mock_repository("acme/tools", "sha1", files)
+    # The second file fails, after the first one was stored.
+    broken = respx.get(f"{BASE}/repos/acme/tools/contents/skills/zip/SKILL.md").mock(
+        return_value=httpx.Response(500)
+    )
+
+    await world.indexer().run()
+
+    assert len(world.items[ItemKind.SKILL].documents) == 1
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert repository.commit_sha == ""
+
+    broken.mock(return_value=httpx.Response(200, text=files["skills/zip/SKILL.md"]))
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.SUCCEEDED
+    assert len(world.items[ItemKind.SKILL].documents) == 2
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert (repository.commit_sha, repository.skills_count) == ("sha1", 2)
+
+
+@respx.mock
+async def test_time_budget_stops_a_large_repository_between_files(world: World) -> None:
+    mock_search(("acme/tools", False))
+    files = {f"skills/s{n}/SKILL.md": SKILL.replace("pdf", f"s{n}") for n in range(5)}
+    mock_repository("acme/tools", "sha1", files)
+    ticks = iter(range(100))
+
+    def clock() -> datetime:
+        # Every reading of the clock moves time forward by one minute.
+        return NOW + timedelta(minutes=next(ticks))
+
+    status = await world.indexer(clock=clock, time_budget_seconds=5 * 60).run()
+
+    assert status is IndexJobStatus.PARTIAL
+    assert world.jobs.jobs["1"].error == "time budget exhausted"
+    assert 0 < len(world.items[ItemKind.SKILL].documents) < len(files)
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert repository.commit_sha == ""
+
+
+@respx.mock
+async def test_items_without_their_repository_are_indexed_again(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    await world.indexer().run()
+    # An older scan stored the items but never saved the repository.
+    del world.repositories.documents["acme/tools"]
+    mock_search()
+
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.SUCCEEDED
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert repository.skills_count == 1

@@ -41,10 +41,15 @@ class IndexerOptions:
     search_max_pages: int
     max_repositories: int
     max_file_bytes: int
-    # Wall-clock seconds after which the scan stops starting new repositories and ends as
-    # partial. Lets the scan finish cleanly inside a serverless function's time limit; the next
-    # run skips the repositories that did not change. `None` means no limit.
+    # Wall-clock seconds after which the scan stops (between repositories, or between the files
+    # of a large one) and ends as partial. Lets the scan finish cleanly inside a serverless
+    # function's time limit; the next run skips the repositories that did not change. `None`
+    # means no limit.
     time_budget_seconds: float | None = None
+
+
+class _TimeBudgetExhaustedError(Exception):
+    """The time budget ran out in the middle of a repository."""
 
 
 @dataclass(frozen=True)
@@ -94,15 +99,25 @@ class IndexerService:
         status = IndexJobStatus.SUCCEEDED
         error: str | None = None
         try:
-            full_names = await self.discover_repositories()
-            stats.repositories_found = len(full_names)
+            discovered = await self.discover_repositories()
+            stats.repositories_found = len(discovered)
+            # Repositories whose items were stored without the repository (by scans cut short
+            # before it was saved first) come first, so their project pages come back.
+            orphans = await self._orphaned_repositories()
+            full_names = orphans + [name for name in discovered if name not in orphans]
             for full_name in full_names:
                 if self._budget_exhausted(started_at):
                     status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
                     logger.warning("scan stopped by time budget")
                     break
                 try:
-                    result = await self.index_repository(full_name, force=force)
+                    result = await self.index_repository(
+                        full_name, force=force, started_at=started_at
+                    )
+                except _TimeBudgetExhaustedError:
+                    status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
+                    logger.warning("scan stopped by time budget", extra={"repository": full_name})
+                    break
                 except GitHubRateLimitError:
                     raise
                 except GitHubError as exc:
@@ -156,9 +171,17 @@ class IndexerService:
                 agents=await self._items[ItemKind.AGENT].count_for_repository(full_name),
             )
         if touched:
-            await self._repositories.delete_empty()
+            # Only repositories whose counts were just refreshed: a repository cut short while
+            # its items were written may still hold its counts from before.
+            await self._repositories.delete_empty(sorted(touched))
             logger.info("pruned items outside the scan queries", extra={"removed": removed})
         return removed
+
+    async def _orphaned_repositories(self) -> list[str]:
+        names: dict[str, None] = {}
+        for repository in self._items.values():
+            names.update(dict.fromkeys(await repository.repository_names()))
+        return await self._repositories.missing(sorted(names))
 
     def _budget_exhausted(self, started_at: datetime) -> bool:
         budget = self._options.time_budget_seconds
@@ -188,7 +211,11 @@ class IndexerService:
             if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
                 return
 
-    async def index_repository(self, full_name: str, *, force: bool = False) -> RepositoryResult:
+    async def index_repository(
+        self, full_name: str, *, force: bool = False, started_at: datetime | None = None
+    ) -> RepositoryResult:
+        """Index one repository; with `started_at`, stop between files once the scan's time
+        budget is spent, as a large repository can outlast the host's time limit."""
         repo = await self._github.get_repository(full_name)
         if repo.private:
             return RepositoryResult(unchanged=True)
@@ -205,16 +232,25 @@ class IndexerService:
         if tree.truncated:
             logger.warning("repository tree truncated", extra={"repository": full_name})
 
+        now = self._clock()
+        # Save the repository before its items, so the project page of every stored item exists
+        # even when the scan is cut short (rate limit, failed request, killed function) while
+        # the items are written. It keeps the commit it was last fully indexed at (none for a
+        # new repository) until the end, so an interrupted repository is indexed again next run.
+        previous_sha, previous_queries = state or ("", [])
+        await self._save_repository(repo, previous_sha, previous_queries, now)
+
         known: dict[str, FileActivity] = {}
         for repository in self._items.values():
             known |= await repository.file_activity(full_name)
 
-        now = self._clock()
         upserted = 0
         for entry in tree.tree:
             candidate = self._select(full_name, entry)
             if candidate is None:
                 continue
+            if started_at is not None and self._budget_exhausted(started_at):
+                raise _TimeBudgetExhaustedError
             text = await self._github.get_file_text(full_name, entry.path, commit_sha)
             fields = parse_definition(entry.path, text[: self._options.max_file_bytes], candidate)
             if fields is None:
@@ -243,15 +279,19 @@ class IndexerService:
         for repository in self._items.values():
             removed += await repository.delete_stale(full_name, commit_sha)
         await regroup(self._items, full_name)
+        await self._save_repository(repo, commit_sha, self._options.queries, now)
+        return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
+
+    async def _save_repository(
+        self, repo: GitHubRepository, commit_sha: str, queries: list[str], now: datetime
+    ) -> None:
         counts = {
-            kind: await repository.count_for_repository(full_name)
+            kind: await repository.count_for_repository(repo.full_name)
             for kind, repository in self._items.items()
         }
-
         document = self._repository_document(repo, commit_sha, counts, now)
-        document.scan_queries = list(self._options.queries)
+        document.scan_queries = list(queries)
         await self._repositories.upsert(document)
-        return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
 
     async def _last_commit_at(
         self,

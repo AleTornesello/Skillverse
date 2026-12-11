@@ -186,6 +186,9 @@ class FakeItemRepository:
         removed = [i for i in item_ids if self.documents.pop(i, None) is not None]
         return len(removed)
 
+    async def repository_names(self) -> list[str]:
+        return list(dict.fromkeys(d.repo_full_name for d in self.documents.values()))
+
     async def count_for_repository(self, repo_full_name: str) -> int:
         return sum(
             1
@@ -225,6 +228,9 @@ class FakeSourceRepositoryRepository:
         doc = self.documents.get(full_name)
         return None if doc is None else RepositoryRead.model_validate(doc.model_dump())
 
+    async def missing(self, full_names: list[str]) -> list[str]:
+        return [name for name in full_names if name not in self.documents]
+
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         doc = self.documents.get(full_name)
         return None if doc is None else (doc.commit_sha, list(doc.scan_queries))
@@ -235,11 +241,11 @@ class FakeSourceRepositoryRepository:
                 update={"skills_count": skills, "agents_count": agents}
             )
 
-    async def delete_empty(self) -> int:
+    async def delete_empty(self, full_names: list[str]) -> int:
         empty = [
             name
             for name, doc in self.documents.items()
-            if doc.skills_count == 0 and doc.agents_count == 0
+            if name in full_names and doc.skills_count == 0 and doc.agents_count == 0
         ]
         for name in empty:
             del self.documents[name]

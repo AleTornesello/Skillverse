@@ -21,6 +21,11 @@ class SourceRepositoryRepository:
         existing = {str(doc["full_name"]) async for doc in cursor}
         return [name for name in full_names if name not in existing]
 
+    async def list_stars(self) -> list[tuple[str, int]]:
+        """`(full_name, stars)` of every repository."""
+        cursor = self._collection.find({}, {"full_name": 1, "stars": 1})
+        return [(str(doc["full_name"]), int(doc.get("stars", 0))) async for doc in cursor]
+
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         """The commit and scan queries the repository was last indexed with."""
         document = await self._collection.find_one(

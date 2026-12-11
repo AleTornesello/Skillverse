@@ -33,7 +33,10 @@ export function RepositoryItemsSkeleton({ label }: Readonly<{ label: string }>) 
   return (
     <div className="repo-layout">
       <aside>
-        <RepositoryItemsNavSkeleton />
+        <Skeleton height="2.75rem" className="repo-list-toggle-skeleton" />
+        <div className="repo-list repo-list--collapsed">
+          <RepositoryItemsNavSkeleton />
+        </div>
       </aside>
       <ItemDetailSkeleton label={label} />
     </div>

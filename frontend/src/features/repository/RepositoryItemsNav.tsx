@@ -10,6 +10,7 @@ interface RepositoryItemsNavProps {
   items: CatalogItemSummary[]
   selectedId: string | undefined
   label: string
+  onSelect?: () => void
 }
 
 /** The other skills/agents of the repository, grouped by category. */
@@ -17,6 +18,7 @@ export function RepositoryItemsNav({
   items,
   selectedId,
   label,
+  onSelect,
 }: Readonly<RepositoryItemsNavProps>) {
   return (
     <nav className="repo-nav" aria-label={label}>
@@ -30,6 +32,7 @@ export function RepositoryItemsNav({
                   to={repositoryUrl(item)}
                   aria-current={item.id === selectedId ? 'page' : undefined}
                   replace
+                  onClick={onSelect}
                 >
                   <span className="repo-nav__name">{item.name}</span>
                   {itemWarnings(item).length > 0 && <WarningIcon label="Has warnings" />}

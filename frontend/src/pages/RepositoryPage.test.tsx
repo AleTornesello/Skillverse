@@ -88,6 +88,26 @@ describe('RepositoryPage', () => {
     expect(await screen.findByText('Write the tests.')).toBeVisible()
   })
 
+  it('keeps the side list collapsed behind a toggle until opened', async () => {
+    mockRepository()
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    const toggle = await screen.findByRole('button', { name: /Agents in this project \(2\)/ })
+    const list = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(list).toHaveClass('repo-list--collapsed')
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(list).not.toHaveClass('repo-list--collapsed')
+
+    // Picking an item folds the list away again, so the item is what comes into view.
+    const nav = screen.getByRole('navigation', { name: 'Agents in this project' })
+    fireEvent.click(within(nav).getByRole('link', { name: /^test-writer/ }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(list).toHaveClass('repo-list--collapsed')
+  })
+
   it('selects the first item when none is given', async () => {
     mockRepository()
     renderRoute('/repositories/acme/tools')

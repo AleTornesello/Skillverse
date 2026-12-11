@@ -653,9 +653,30 @@
   gap: var(--space-8);
 }
 
+/* The item list keeps its place and scrolls on its own, so a long item never hides the rest of it. */
+.repo-layout > aside {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-4));
+  align-self: start;
+  max-height: calc(100dvh - var(--topbar-height) - var(--space-4) * 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the focus ring, which the scroll box would otherwise clip. */
+  margin: calc(var(--space-1) * -1);
+  padding: var(--space-1);
+}
+
 @media (max-width: 48rem) {
   .repo-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repo-layout > aside {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
+    margin: 0;
+    padding: 0;
   }
 
   .topbar__inner {
@@ -673,11 +694,6 @@
   .last-scan {
     display: none;
   }
-}
-
-.repo-nav {
-  position: sticky;
-  top: calc(var(--topbar-height) + var(--space-4));
 }
 
 .repo-nav__group + .repo-nav__group {

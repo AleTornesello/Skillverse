@@ -11,16 +11,21 @@ export function Breadcrumb({ crumbs }: Readonly<{ crumbs: Crumb[] }>) {
   return (
     <nav aria-label="Breadcrumb" className="breadcrumb">
       {crumbs.map((crumb, index) => (
-        <Fragment key={crumb.label}>
+        // Labels can repeat (an item may share its category's name), so the position is the key.
+        <Fragment key={index}>
           {index > 0 && (
             <span className="breadcrumb__separator" aria-hidden="true">
               /
             </span>
           )}
           {crumb.to ? (
-            <Link to={crumb.to}>{crumb.label}</Link>
+            <Link to={crumb.to} className="breadcrumb__crumb" title={crumb.label}>
+              {crumb.label}
+            </Link>
           ) : (
-            <span aria-current="page">{crumb.label}</span>
+            <span className="breadcrumb__crumb" aria-current="page" title={crumb.label}>
+              {crumb.label}
+            </span>
           )}
         </Fragment>
       ))}

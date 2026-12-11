@@ -397,6 +397,21 @@
   color: var(--color-border-strong);
 }
 
+/* Long names are cut with an ellipsis; the full name stays in the title and accessible text. */
+.breadcrumb__crumb {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 48rem) {
+  .breadcrumb a.breadcrumb__crumb {
+    max-width: 10rem;
+  }
+}
+
 /* Status messages (loading / empty / error) */
 .state {
   margin: 0;

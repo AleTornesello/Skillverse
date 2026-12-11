@@ -9,7 +9,6 @@ export function RepositoryPageSkeleton({ label }: Readonly<{ label: string }>) {
       <span className="visually-hidden">{label}</span>
       <div aria-hidden="true">
         <div className="repo-header">
-          <Skeleton width="4rem" height="0.75rem" />
           <Skeleton width="22rem" height="2.25rem" />
           <Skeleton width="30rem" height="1.125rem" />
           <div className="repo-header__meta">

@@ -3,14 +3,15 @@ import { Link, useParams, useSearchParams } from 'react-router'
 
 import {
   MAX_PAGE_SIZE,
+  useItem,
   useRepository,
   useRepositoryItems,
   type ItemKind,
   type RepositoryRead,
 } from '../api/catalog'
-import { Breadcrumb } from '../components/Breadcrumb'
+import { Breadcrumb, type Crumb } from '../components/Breadcrumb'
 import { QueryState } from '../components/QueryState'
-import { KIND_LABELS } from '../lib/catalog'
+import { categoryLabel, KIND_LABELS, PATH_BY_KIND } from '../lib/catalog'
 import { ItemDetail } from '../features/repository/ItemDetail'
 import { RepositoryItemsNav } from '../features/repository/RepositoryItemsNav'
 import { RepositoryItemsToggle } from '../features/repository/RepositoryItemsToggle'
@@ -20,6 +21,29 @@ import {
 } from '../features/repository/RepositoryPageSkeleton'
 
 const KINDS: ItemKind[] = ['agent', 'skill']
+
+interface SelectedItem {
+  name: string
+  category: string
+}
+
+/** Home / Kind / Category / Project / Item, falling back to the project while no item is known. */
+function detailCrumbs(fullName: string, kind: ItemKind, item: SelectedItem | undefined): Crumb[] {
+  const kindPath = `/${PATH_BY_KIND[kind]}`
+  const home: Crumb = { label: 'Home', to: '/' }
+  const kindCrumb: Crumb = { label: KIND_LABELS[kind].plural, to: kindPath }
+  if (!item) return [home, kindCrumb, { label: fullName }]
+  return [
+    home,
+    kindCrumb,
+    {
+      label: categoryLabel(item.category),
+      to: `${kindPath}/categories/${encodeURIComponent(item.category)}`,
+    },
+    { label: fullName, to: `?kind=${kind}` },
+    { label: item.name },
+  ]
+}
 
 function countOf(repository: RepositoryRead, kind: ItemKind): number {
   return kind === 'agent' ? repository.agents_count : repository.skills_count
@@ -38,13 +62,17 @@ export function RepositoryPage() {
   const kind = requestedKind ?? fallbackKind
   const items = useRepositoryItems(fullName, kind)
   const selectedId = searchParams.get('item') ?? items.data?.items[0]?.id
+  // Shares its cache with ItemDetail; the side list gives the name and category sooner.
+  const selectedDetail = useItem(kind, selectedId)
+  const selectedItem =
+    items.data?.items.find((item) => item.id === selectedId) ?? selectedDetail.data
   // Narrow screens stack the list above the item, so it starts collapsed to keep the item in view.
   const [listOpen, setListOpen] = useState(false)
   const listId = useId()
 
   return (
     <main className="page">
-      <Breadcrumb crumbs={[{ label: 'Home', to: '/' }, { label: fullName }]} />
+      <Breadcrumb crumbs={detailCrumbs(fullName, kind, selectedItem)} />
       <QueryState
         isPending={repository.isPending}
         error={repository.error}
@@ -54,7 +82,6 @@ export function RepositoryPage() {
         {repository.data && (
           <>
             <header className="repo-header">
-              <p className="eyebrow">Project</p>
               <h1>{repository.data.full_name}</h1>
               {repository.data.description && <p>{repository.data.description}</p>}
               <p className="repo-header__meta">

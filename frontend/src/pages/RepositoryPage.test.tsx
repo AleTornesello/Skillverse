@@ -239,4 +239,36 @@ describe('RepositoryPage', () => {
       'Made for: Unspecified model',
     ])
   })
+
+  it('shows the full path to the selected item in the breadcrumb', async () => {
+    mockRepository()
+    renderRoute('/repositories/acme/tools?kind=agent&item=a2')
+
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(await within(breadcrumb).findByText('test-writer')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(breadcrumb).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/')
+    expect(within(breadcrumb).getByRole('link', { name: 'Agents' })).toHaveAttribute(
+      'href',
+      '/agents',
+    )
+    expect(within(breadcrumb).getByRole('link', { name: 'QA' })).toHaveAttribute(
+      'href',
+      '/agents/categories/qa',
+    )
+    expect(within(breadcrumb).getByRole('link', { name: 'acme/tools' })).toHaveAttribute(
+      'href',
+      '/repositories/acme/tools?kind=agent',
+    )
+  })
+
+  it('does not label the header as a project', async () => {
+    mockRepository()
+    renderRoute('/repositories/acme/tools?kind=agent')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'acme/tools' })).toBeVisible()
+    expect(screen.queryByText('Project', { exact: true })).not.toBeInTheDocument()
+  })
 })

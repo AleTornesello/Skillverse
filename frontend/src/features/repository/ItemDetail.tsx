@@ -19,6 +19,7 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
   const { data: item, isPending, error } = useItem(kind, id)
   const entries = Object.entries(item?.frontmatter ?? {})
   const variants = item?.variants ?? []
+  const lastChangeAt = variants[0]?.last_commit_at ?? item?.last_activity_at
 
   return (
     <QueryState
@@ -68,6 +69,12 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
                 <a href={item.html_url} target="_blank" rel="noreferrer noopener">
                   {item.path}
                 </a>
+                {lastChangeAt && (
+                  <span className="item-detail__updated">
+                    {' '}
+                    · updated {formatActivityDate(lastChangeAt)}
+                  </span>
+                )}
               </p>
             )}
             <InstallPanel item={item} />

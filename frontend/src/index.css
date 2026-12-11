@@ -837,9 +837,10 @@
   color: var(--color-text-subtle);
 }
 
-.item-detail__source {
+.item-detail__source a {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+  overflow-wrap: anywhere;
 }
 
 .item-detail__sources {

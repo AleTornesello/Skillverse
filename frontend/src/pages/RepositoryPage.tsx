@@ -10,6 +10,7 @@ import {
   type RepositoryRead,
 } from '../api/catalog'
 import { Breadcrumb, type Crumb } from '../components/Breadcrumb'
+import { LanguageChip } from '../components/LanguageChip'
 import { QueryState } from '../components/QueryState'
 import { categoryLabel, KIND_LABELS, PATH_BY_KIND } from '../lib/catalog'
 import { repositoryMeta } from '../lib/pageMeta'
@@ -98,9 +99,7 @@ export function RepositoryPage() {
               {repository.data.description && <p>{repository.data.description}</p>}
               <p className="repo-header__meta">
                 <span className="badge badge--stars">★ {repository.data.stars}</span>
-                {repository.data.language && (
-                  <span className="badge">{repository.data.language}</span>
-                )}
+                {repository.data.language && <LanguageChip language={repository.data.language} />}
                 <a
                   className="btn"
                   href={repository.data.html_url}

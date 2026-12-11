@@ -182,6 +182,28 @@ describe('RepositoryPage', () => {
     expect(within(nav).getByRole('link', { name: /bug-hunter/ })).toContainElement(warning)
   })
 
+  it('shows when an item found in one place was last changed', async () => {
+    const variants: ItemVariant[] = [
+      {
+        path: '.claude/agents/bug-hunter.md',
+        html_url: 'https://github.com/acme/tools/blob/sha/.claude/agents/bug-hunter.md',
+        tool: 'claude-code',
+        model_family: 'claude',
+        model: null,
+        last_commit_at: '2026-11-20T10:00:00Z',
+      },
+    ]
+    mockApi({
+      '/api/v1/repositories/acme/tools': () => Response.json(repository),
+      '/api/v1/repositories/acme/tools/agents': () => page([summary({ variants })]),
+      '/api/v1/agents/a1': () => Response.json(detail({ variants })),
+    })
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    const path = await screen.findByRole('link', { name: '.claude/agents/bug-hunter.md' })
+    expect(path.closest('p')).toHaveTextContent(/· updated Nov 20, 2026/)
+  })
+
   it('lists every place an item is found in the project', async () => {
     const sources: [string, ItemVariant['tool'], ItemVariant['model_family']][] = [
       ['.claude', 'claude-code', 'claude'],

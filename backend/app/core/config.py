@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     github_scan_queries: Annotated[list[str], NoDecode] = [
         "path:.claude/agents",
         "filename:SKILL.md",
+        # GitHub Agentic Workflows: Markdown next to the compiled `.lock.yml` workflows.
+        "path:.github/workflows extension:md",
     ]
     github_search_max_pages: int = 3
     github_max_repositories_per_scan: int = 200

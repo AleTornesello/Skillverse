@@ -30,4 +30,16 @@ describe('HomePage', () => {
 
     expect(router.state.location.pathname).toBe('/skills')
   })
+
+  it('credits the author in the footer', () => {
+    stubFetch(new Promise(() => undefined))
+    renderRoute('/')
+
+    const footer = screen.getByRole('contentinfo')
+    expect(within(footer).getByRole('img', { name: 'love' })).toBeInTheDocument()
+    expect(within(footer).getByRole('link', { name: 'Alessandro Tornesello' })).toHaveAttribute(
+      'href',
+      'https://github.com/AleTornesello',
+    )
+  })
 })

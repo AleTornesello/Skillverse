@@ -126,6 +126,14 @@
   margin: 0;
 }
 
+.footer p + p {
+  margin-top: var(--space-2);
+}
+
+.footer a {
+  color: var(--color-link);
+}
+
 .page {
   width: 100%;
   max-width: var(--container-width);

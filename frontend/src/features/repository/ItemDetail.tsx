@@ -4,6 +4,7 @@ import { useItem, type ItemKind } from '../../api/catalog'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
 import { StaleNotice } from '../../components/StaleNotice'
+import { InstallPanel } from './InstallPanel'
 import { ItemDetailSkeleton, MarkdownSkeletonLines } from './ItemDetailSkeleton'
 import { formatActivityDate } from '../../lib/activity'
 import { categoryLabel, KIND_LABELS, TOOL_LABELS } from '../../lib/catalog'
@@ -69,6 +70,7 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
                 </a>
               </p>
             )}
+            <InstallPanel item={item} />
           </header>
           {entries.length > 0 && (
             <section aria-label="Definition metadata">

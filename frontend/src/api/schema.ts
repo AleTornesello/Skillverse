@@ -393,7 +393,7 @@ export interface components {
          * ItemListSort
          * @enum {string}
          */
-        ItemListSort: "name" | "recent" | "updated" | "relevance";
+        ItemListSort: "name" | "recent" | "updated" | "stars_desc" | "stars_asc" | "relevance";
         /**
          * ItemVariant
          * @description One file of an item. Identical definitions found in several folders of a repository

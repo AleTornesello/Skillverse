@@ -149,6 +149,13 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Main programming language, with its logo on the left. */
+.language-chip__logo {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
 /* Form controls */
 .field {
   display: inline-flex;

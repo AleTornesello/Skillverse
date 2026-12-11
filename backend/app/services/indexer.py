@@ -207,11 +207,18 @@ class IndexerService:
         if tree.truncated:
             logger.warning("repository tree truncated", extra={"repository": full_name})
 
+        now = self._clock()
+        # Save the repository before its items, so the project page of every stored item exists
+        # even when the scan is cut short (rate limit, failed request, killed function) while
+        # the items are written. It keeps the commit it was last fully indexed at (none for a
+        # new repository) until the end, so an interrupted repository is indexed again next run.
+        previous_sha, previous_queries = state or ("", [])
+        await self._save_repository(repo, previous_sha, previous_queries, now)
+
         known: dict[str, FileActivity] = {}
         for repository in self._items.values():
             known |= await repository.file_activity(full_name)
 
-        now = self._clock()
         upserted = 0
         for entry in tree.tree:
             candidate = self._select(full_name, entry)
@@ -245,15 +252,19 @@ class IndexerService:
         for repository in self._items.values():
             removed += await repository.delete_stale(full_name, commit_sha)
         await regroup(self._items, full_name)
+        await self._save_repository(repo, commit_sha, self._options.queries, now)
+        return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
+
+    async def _save_repository(
+        self, repo: GitHubRepository, commit_sha: str, queries: list[str], now: datetime
+    ) -> None:
         counts = {
-            kind: await repository.count_for_repository(full_name)
+            kind: await repository.count_for_repository(repo.full_name)
             for kind, repository in self._items.items()
         }
-
         document = self._repository_document(repo, commit_sha, counts, now)
-        document.scan_queries = list(self._options.queries)
+        document.scan_queries = list(queries)
         await self._repositories.upsert(document)
-        return RepositoryResult(unchanged=False, upserted=upserted, removed=removed)
 
     async def _last_commit_at(
         self,

@@ -459,3 +459,30 @@ async def test_unchanged_repository_backfills_missing_dates(world: World) -> Non
 
     await world.indexer().run()
     assert route.call_count == commits_before + 1  # nothing left to backfill
+
+
+@respx.mock
+async def test_repository_cut_short_keeps_its_page_and_is_indexed_again(world: World) -> None:
+    mock_search(("acme/tools", False))
+    files = {"skills/pdf/SKILL.md": SKILL, "skills/zip/SKILL.md": SKILL.replace("pdf", "zip")}
+    mock_repository("acme/tools", "sha1", files)
+    # The second file fails, after the first one was stored.
+    broken = respx.get(f"{BASE}/repos/acme/tools/contents/skills/zip/SKILL.md").mock(
+        return_value=httpx.Response(500)
+    )
+
+    await world.indexer().run()
+
+    assert len(world.items[ItemKind.SKILL].documents) == 1
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert repository.commit_sha == ""
+
+    broken.mock(return_value=httpx.Response(200, text=files["skills/zip/SKILL.md"]))
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.SUCCEEDED
+    assert len(world.items[ItemKind.SKILL].documents) == 2
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert (repository.commit_sha, repository.skills_count) == ("sha1", 2)

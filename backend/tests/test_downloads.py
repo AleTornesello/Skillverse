@@ -185,6 +185,21 @@ async def test_agent_download_is_its_file(
     assert download.content == b"---\nname: reviewer\n---\nReview code."
 
 
+@respx.mock
+async def test_workflow_download_is_its_markdown_file(
+    items: dict[ItemKind, FakeItemRepository], service: DownloadService
+) -> None:
+    path = ".github/workflows/issue-triage.md"
+    await items[ItemKind.WORKFLOW].upsert(document(path, name="Issue Triage"))
+    mock_file(path, b"---\non: issues\n---\nTriage.")
+
+    download = await service.download(ItemKind.WORKFLOW, FIRST_ID)
+
+    assert download.filename == "issue-triage.md"
+    assert download.media_type == "text/markdown; charset=utf-8"
+    assert download.content == b"---\non: issues\n---\nTriage."
+
+
 async def test_unknown_item_is_not_found(service: DownloadService) -> None:
     with pytest.raises(NotFoundError):
         await service.download(ItemKind.AGENT, FIRST_ID)
@@ -275,3 +290,5 @@ def test_download_endpoint_is_in_the_openapi_schema(api: TestClient) -> None:
     content = paths["/api/v1/skills/{item_id}/download"]["get"]["responses"]["200"]["content"]
     assert list(content) == ["application/zip"]
     assert "/api/v1/agents/{item_id}/download" in paths
+    workflow = paths["/api/v1/workflows/{item_id}/download"]["get"]
+    assert "gh aw compile" in workflow["responses"]["200"]["description"]

@@ -1,10 +1,12 @@
-"""Downloads of skills and agents, built from their files on GitHub at the indexed commit.
+"""Downloads of skills, agents and workflows, built from their files on GitHub at the indexed
+commit.
 
 Nothing is stored: each download reads the files again from GitHub, at the commit the item was
 indexed from, so it matches what the catalog shows. Repository content is untrusted: it is only
 copied into the archive, never parsed or executed, and the file count and total size are capped.
 
-- An agent is one file, served as is.
+- An agent or an agentic workflow is one file, served as is. A workflow's compiled `.lock.yml`
+  is left out: `gh aw compile` makes it again for the repository it is added to.
 - A skill is the folder holding its `SKILL.md`, zipped with the folder at the archive's root (the
   layout Claude's "Upload skill" expects). Symbolic links, submodules and hidden files are left
   out.
@@ -92,7 +94,7 @@ class DownloadService:
         try:
             if kind is ItemKind.SKILL:
                 return await self._skill_archive(item)
-            return await self._agent_file(item)
+            return await self._single_file(item)
         except GitHubNotFoundError as exc:
             raise NotFoundError(
                 f"The files of '{item.name}' are no longer on GitHub at the indexed commit"
@@ -102,13 +104,15 @@ class DownloadService:
                 "GitHub could not serve the files right now; try again in a few minutes"
             ) from exc
 
-    async def _agent_file(self, item: CatalogItemRead) -> ItemDownload:
+    async def _single_file(self, item: CatalogItemRead) -> ItemDownload:
         content = await self._github.get_file_bytes(item.repo_full_name, item.path, item.commit_sha)
         self._check_size(len(content))
         name = PurePosixPath(item.path).name
         media_type = _MEDIA_TYPES.get(PurePosixPath(name).suffix.lower(), "text/plain")
         return ItemDownload(
-            filename=_safe_filename(name, "agent.md"), media_type=media_type, content=content
+            filename=_safe_filename(name, f"{item.kind.value}.md"),
+            media_type=media_type,
+            content=content,
         )
 
     async def _skill_archive(self, item: CatalogItemRead) -> ItemDownload:

@@ -20,6 +20,7 @@ from app.models.catalog import (
     ModelFamily,
     RepositoryDocument,
     Tool,
+    WorkflowDetails,
 )
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
@@ -382,3 +383,38 @@ async def test_last_finished_index_job_skips_failed_and_running(
     assert last is not None
     assert last.status is IndexJobStatus.PARTIAL
     assert last.finished_at == NOW + timedelta(hours=2, minutes=5)
+
+
+async def test_workflow_details_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.WORKFLOW)
+    details = WorkflowDetails(
+        triggers=["schedule"], schedules=["daily"], engine="claude", permissions={"all": "read-all"}
+    )
+    await repo.upsert(
+        CatalogItemDocument(
+            name="Daily report",
+            description="",
+            category="reporting",
+            tags=[],
+            tool=Tool.GITHUB_AGENTIC_WORKFLOWS,
+            model_family=ModelFamily.CLAUDE,
+            model="claude",
+            frontmatter={"on": "daily"},
+            body="Report.",
+            workflow=details,
+            repo_full_name="acme/tools",
+            path=".github/workflows/daily-report.md",
+            commit_sha="sha1",
+            html_url="https://github.com/acme/tools/blob/sha1/.github/workflows/daily-report.md",
+            content_hash="h",
+            indexed_at=NOW,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+    )
+
+    items, total = await repo.find(ItemFilter(), sort=ItemSort.NAME, skip=0, limit=10)
+
+    assert total == 1 and items[0].workflow == details
+    assert (await repo.get(items[0].id)).workflow == details  # type: ignore[union-attr]
+    assert await db["workflows"].count_documents({}) == 1

@@ -37,6 +37,8 @@
   --sv-red-400: #ff6b6b;
   --sv-amber-600: #b45309;
   --sv-amber-400: #fbbf24;
+  --sv-gold-700: #976100;
+  --sv-yellow-400: #facc15;
 
   /* AI model family colors (brand colors, used by model chips) */
   --model-claude: #d97757;
@@ -142,6 +144,8 @@
   --color-success: var(--sv-green-400);
   --color-danger: var(--sv-red-400);
   --color-warning: var(--sv-amber-400);
+  --color-star: var(--sv-yellow-400);
+  --color-star-soft: color-mix(in srgb, var(--sv-yellow-400) 14%, transparent);
   --color-neutral: var(--sv-ink-400);
 
   --color-focus-ring: var(--sv-cyan-400);
@@ -182,6 +186,9 @@
   --color-success: var(--sv-green-600);
   --color-danger: var(--sv-red-600);
   --color-warning: var(--sv-amber-600);
+  /* Gold rather than bright yellow so the count keeps 4.5:1 contrast on white. */
+  --color-star: var(--sv-gold-700);
+  --color-star-soft: color-mix(in srgb, var(--sv-gold-700) 10%, transparent);
   --color-neutral: #8a93ad;
 
   --color-focus-ring: var(--sv-violet-600);

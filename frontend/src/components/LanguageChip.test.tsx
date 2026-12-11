@@ -19,11 +19,9 @@ describe('LanguageChip', () => {
     expect(screen.getByText('C++').querySelector('path[fill="currentColor"]')).not.toBeNull()
   })
 
-  it('falls back to a generic code icon for unknown languages', () => {
+  it('shows a plain chip without an icon for unknown languages', () => {
     render(<LanguageChip language="COBOL" />)
 
-    const logo = screen.getByText('COBOL').querySelector('svg')
-    expect(logo).toHaveAttribute('stroke', 'currentColor')
-    expect(logo?.querySelectorAll('path')).toHaveLength(2)
+    expect(screen.getByText('COBOL').querySelector('svg')).toBeNull()
   })
 })

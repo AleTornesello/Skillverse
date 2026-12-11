@@ -12,6 +12,12 @@ describe('ModelChip', () => {
     expect(chip.querySelector('svg')).not.toBeNull()
   })
 
+  it('leaves out a model that only repeats the family', () => {
+    render(<ModelChip family="claude" model="claude" />)
+
+    expect(screen.getByRole('img', { name: 'Made for: Claude' })).toBeInTheDocument()
+  })
+
   it('shows the Cursor logo for Cursor items', () => {
     render(<ModelChip family="cursor" />)
 

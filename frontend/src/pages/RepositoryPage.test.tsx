@@ -23,7 +23,44 @@ function mockRepository() {
   })
 }
 
+const never = () => new Promise(() => undefined) as never
+
 describe('RepositoryPage', () => {
+  it('shows a skeleton of the whole page while the project loads', () => {
+    mockApi({ '/api/v1/repositories/acme/tools': never })
+    renderRoute('/repositories/acme/tools')
+
+    expect(screen.getByText('Loading project…')).toBeInTheDocument()
+    expect(document.querySelector('.repo-header .skeleton')).not.toBeNull()
+    expect(document.querySelector('.repo-nav .skeleton')).not.toBeNull()
+    expect(document.querySelector('.item-detail .skeleton')).not.toBeNull()
+  })
+
+  it('shows skeletons for the side list and the item while they load', async () => {
+    mockApi({
+      '/api/v1/repositories/acme/tools': () => Response.json(repository),
+      '/api/v1/repositories/acme/tools/agents': never,
+    })
+    renderRoute('/repositories/acme/tools?kind=agent')
+
+    expect(await screen.findByText('Loading agents…')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'acme/tools' })).toBeVisible()
+    expect(document.querySelector('.repo-nav .skeleton')).not.toBeNull()
+  })
+
+  it('shows a skeleton of the item while its text loads', async () => {
+    mockApi({
+      '/api/v1/repositories/acme/tools': () => Response.json(repository),
+      '/api/v1/repositories/acme/tools/agents': () => page(items),
+      '/api/v1/agents/a1': never,
+    })
+    renderRoute('/repositories/acme/tools?kind=agent&item=a1')
+
+    expect(await screen.findByText('Loading agent…')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Agents in this project' })).toBeVisible()
+    expect(document.querySelector('.item-detail .skeleton')).not.toBeNull()
+  })
+
   it('shows the selected item full text and the project items by category', async () => {
     mockRepository()
     renderRoute('/repositories/acme/tools?kind=agent&item=a1')

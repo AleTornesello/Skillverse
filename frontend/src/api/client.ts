@@ -22,6 +22,37 @@ function parseErrorBody(body: unknown): { code: string; message: string } | null
   return { code, message }
 }
 
+async function errorFrom(response: Response): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => null)
+  const error = parseErrorBody(body)
+  return new ApiError(
+    response.status,
+    error?.code ?? 'http_error',
+    error?.message ?? response.statusText,
+  )
+}
+
+/** A file served by the API, with the name it is offered under. */
+export interface ApiFile {
+  blob: Blob
+  filename: string
+}
+
+function filenameFrom(disposition: string | null): string | null {
+  const match = /filename="([^"]+)"/.exec(disposition ?? '')
+  return match?.[1] ?? null
+}
+
+/** GET a file from the API. `fallbackName` is used when the response does not name the file. */
+export async function apiGetFile(path: string, fallbackName: string): Promise<ApiFile> {
+  const response = await fetch(`${API_BASE_URL}${path}`)
+  if (!response.ok) throw await errorFrom(response)
+  return {
+    blob: await response.blob(),
+    filename: filenameFrom(response.headers.get('Content-Disposition')) ?? fallbackName,
+  }
+}
+
 /** GET a JSON resource from the API. `path` is relative to the API root, e.g. `/api/v1/health`. */
 export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {

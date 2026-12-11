@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 
 import type { CatalogItemSummary } from '../api/catalog'
 import { repositoryUrl } from '../lib/catalog'
+import { DownloadButton } from './DownloadButton'
 import { ModelBadges } from './ModelBadges'
 import { StaleNotice } from './StaleNotice'
 
@@ -18,6 +19,9 @@ export function ItemCard({ item }: Readonly<{ item: CatalogItemSummary }>) {
       <div className="card__chips">
         <ModelBadges {...item} />
         <StaleNotice lastActivityAt={item.last_activity_at} variant="badge" />
+      </div>
+      <div className="card__actions">
+        <DownloadButton kind={item.kind} id={item.id} name={item.name} variant="compact" />
       </div>
     </article>
   )

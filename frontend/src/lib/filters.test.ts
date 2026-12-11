@@ -65,9 +65,10 @@ describe('filters', () => {
   })
 
   it('sorts by best match only while searching', () => {
-    expect(effectiveSort({})).toBe('name')
+    expect(effectiveSort({})).toBe('stars_desc')
     expect(effectiveSort({ q: 'x' })).toBe('relevance')
-    expect(effectiveSort({ sort: 'relevance' })).toBe('name')
+    expect(effectiveSort({ sort: 'relevance' })).toBe('stars_desc')
+    expect(effectiveSort({ sort: 'name' })).toBe('name')
     expect(effectiveSort({ q: 'x', sort: 'updated' })).toBe('updated')
   })
 

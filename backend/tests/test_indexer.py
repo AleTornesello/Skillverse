@@ -578,3 +578,19 @@ async def test_repository_with_only_workflows_is_kept_when_pruning(world: World)
     assert len(world.items[ItemKind.SKILL].documents) == 0
     assert world.repositories.documents["acme/tools"].workflows_count == 1
 
+
+@respx.mock
+async def test_discovery_shares_the_repository_cap_between_queries(world: World) -> None:
+    def search(request: httpx.Request) -> httpx.Response:
+        prefix = "skill" if "SKILL" in request.url.params["q"] else "flow"
+        names = [f"{prefix}/{n}" for n in range(10)]
+        items = [{"path": "x.md", "repository": {"full_name": n, "private": False}} for n in names]
+        return httpx.Response(200, json={"total_count": len(items), "items": items})
+
+    respx.get(f"{BASE}/search/code").mock(side_effect=search)
+
+    found = await world.indexer(
+        queries=["filename:SKILL.md", "path:.github/workflows extension:md"], max_repositories=6
+    ).discover_repositories()
+
+    assert found == [f"skill/{n}" for n in range(3)] + [f"flow/{n}" for n in range(3)]

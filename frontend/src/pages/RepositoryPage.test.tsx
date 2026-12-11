@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { ItemVariant } from '../api/catalog'
-import { detail, repository, summary } from '../test/fixtures'
+import { detail, repository, summary, workflowDetail } from '../test/fixtures'
 import { mockApi, page } from '../test/mockApi'
 import { renderRoute } from '../test/renderWithProviders'
 
@@ -142,6 +142,30 @@ describe('RepositoryPage', () => {
     renderRoute('/repositories/acme/tools?kind=skill')
 
     expect(await screen.findByText('This project has no skills.')).toBeVisible()
+  })
+
+  it('opens on the workflows of a project that only has workflows', async () => {
+    const workflow = workflowDetail()
+    mockApi({
+      '/api/v1/repositories/acme/tools': () =>
+        Response.json({ ...repository, agents_count: 0, workflows_count: 1 }),
+      '/api/v1/repositories/acme/tools/workflows': () => page([workflow]),
+      '/api/v1/workflows/w1': () => Response.json(workflow),
+    })
+    renderRoute('/repositories/acme/tools')
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Issue Triage' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Workflows (1)' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    const runs = screen.getByRole('region', { name: 'How the workflow runs' })
+    expect(within(runs).getByText('schedule: daily')).toBeVisible()
+    expect(within(runs).getByText('Claude')).toBeVisible()
+    expect(within(runs).getByText('add-labels')).toBeVisible()
+    expect(within(runs).getByText('issues: read')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Use this agentic workflow' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Download .md' })).toBeVisible()
   })
 
   it('shows not found for an unknown project', async () => {

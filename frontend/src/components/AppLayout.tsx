@@ -19,6 +19,7 @@ export function AppLayout() {
           <nav aria-label="Main" className="topbar__nav">
             <NavLink to="/agents">Agents</NavLink>
             <NavLink to="/skills">Skills</NavLink>
+            <NavLink to="/workflows">Workflows</NavLink>
           </nav>
           <LastScan />
           <ThemeToggle />

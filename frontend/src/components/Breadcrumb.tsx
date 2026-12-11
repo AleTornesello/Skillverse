@@ -11,8 +11,8 @@ export function Breadcrumb({ crumbs }: Readonly<{ crumbs: Crumb[] }>) {
   return (
     <nav aria-label="Breadcrumb" className="breadcrumb">
       {crumbs.map((crumb, index) => (
-        // Labels can repeat (an item may share its category's name), so the position is the key.
-        <Fragment key={index}>
+        // Labels can repeat (an item may share its category's name); targets are unique.
+        <Fragment key={crumb.to ?? `current:${crumb.label}`}>
           {index > 0 && (
             <span className="breadcrumb__separator" aria-hidden="true">
               /

@@ -2,10 +2,55 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Discover AI agents and skills published on GitHub." />
-    <title>Skillverse</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0a0e1a" />
+    <meta name="robots" content="index, follow" />
+    <!--
+      Page title and meta tags for search engines and link previews (WhatsApp, Telegram, Slack,
+      X, LinkedIn…). These are the home page defaults: the app updates them on each route
+      (src/lib/usePageMeta.ts), and the API rewrites this block for link preview crawlers, which
+      do not run JavaScript (backend/app/api/pages.py). Keep the markers, and keep the texts in
+      sync with backend/app/services/page_meta.py. %SITE_URL% is filled in at build time.
+    -->
+    <!-- seo:start -->
+    <title>Discover AI agents and skills from GitHub | Skillverse</title>
+    <meta
+      name="description"
+      content="Discover AI agents and skills published on GitHub: browse by category, compare models and tools, and install them in one click."
+    />
+    <link rel="canonical" href="%SITE_URL%/" />
+    <meta property="og:site_name" content="Skillverse" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Discover AI agents and skills from GitHub" />
+    <meta
+      property="og:description"
+      content="Discover AI agents and skills published on GitHub: browse by category, compare models and tools, and install them in one click."
+    />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta property="og:image:secure_url" content="%SITE_URL%/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Skillverse: discover AI agents and skills published on GitHub"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Discover AI agents and skills from GitHub" />
+    <meta
+      name="twitter:description"
+      content="Discover AI agents and skills published on GitHub: browse by category, compare models and tools, and install them in one click."
+    />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Skillverse: discover AI agents and skills published on GitHub"
+    />
+    <!-- seo:end -->
     <script>
       // Apply the saved or system theme before first paint, to avoid a flash of the wrong theme.
       // Keep the storage key in sync with src/lib/theme.ts.

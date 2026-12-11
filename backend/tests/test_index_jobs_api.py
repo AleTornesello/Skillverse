@@ -1,13 +1,17 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 import app.api.index_jobs
+from app.api.dependencies import get_index_job_service
 from app.core.config import Settings
 from app.main import create_app
-from app.models.index_job import IndexJobStatus
+from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.services.index_jobs import IndexJobService
+from tests.fakes import FakeIndexJobRepository
 
 SECRET = "s3cret-value-for-tests"  # noqa: S105
 AUTH = {"Authorization": f"Bearer {SECRET}"}
@@ -111,3 +115,72 @@ def test_run_index_job_is_in_openapi_schema(client: TestClient) -> None:
     schema = client.get("/api/v1/openapi.json").json()
 
     assert "post" in schema["paths"]["/api/v1/index-jobs"]
+
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def job(status: IndexJobStatus, finished_hours: int | None) -> IndexJobDocument:
+    started = NOW + timedelta(hours=finished_hours or 0)
+    return IndexJobDocument(
+        status=status,
+        queries=["filename:SKILL.md"],
+        stats=IndexJobStats(),
+        started_at=started,
+        finished_at=None if finished_hours is None else started + timedelta(minutes=5),
+        created_at=started,
+        updated_at=started,
+    )
+
+
+@pytest.fixture
+def jobs() -> FakeIndexJobRepository:
+    return FakeIndexJobRepository()
+
+
+@pytest.fixture
+def jobs_client(settings: Settings, jobs: FakeIndexJobRepository) -> Iterator[TestClient]:
+    app = create_app(settings)
+    app.dependency_overrides[get_index_job_service] = lambda: IndexJobService(
+        jobs  # type: ignore[arg-type]
+    )
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+async def test_latest_index_job_counts_partial_runs_and_skips_failed_ones(
+    jobs_client: TestClient, jobs: FakeIndexJobRepository
+) -> None:
+    await jobs.create(job(IndexJobStatus.SUCCEEDED, 1))
+    await jobs.create(job(IndexJobStatus.PARTIAL, 2))
+    await jobs.create(job(IndexJobStatus.FAILED, 3))
+    await jobs.create(job(IndexJobStatus.RUNNING, None))
+
+    response = jobs_client.get("/api/v1/index-jobs/latest")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "partial",
+        "started_at": "2026-12-01T02:00:00Z",
+        "finished_at": "2026-12-01T02:05:00Z",
+    }
+
+
+async def test_latest_index_job_is_not_found_before_any_scan_finished(
+    jobs_client: TestClient, jobs: FakeIndexJobRepository
+) -> None:
+    await jobs.create(job(IndexJobStatus.FAILED, 1))
+    await jobs.create(job(IndexJobStatus.RUNNING, None))
+
+    response = jobs_client.get("/api/v1/index-jobs/latest")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_latest_index_job_needs_no_credentials(jobs_client: TestClient) -> None:
+    response = jobs_client.get(
+        "/api/v1/index-jobs/latest", headers={"Authorization": "Bearer wrong"}
+    )
+
+    assert response.status_code == 404

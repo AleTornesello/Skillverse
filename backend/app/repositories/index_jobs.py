@@ -3,11 +3,12 @@
 from datetime import datetime
 
 from bson import ObjectId
+from pymongo import DESCENDING
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.db import collections
 from app.db.client import MongoDocument
-from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.models.index_job import IndexJobDocument, IndexJobRead, IndexJobStats, IndexJobStatus
 
 
 class IndexJobRepository:
@@ -39,3 +40,12 @@ class IndexJobRepository:
                 }
             },
         )
+
+    async def find_last_finished(self, statuses: list[IndexJobStatus]) -> IndexJobRead | None:
+        """The most recently finished job whose status is one of `statuses`."""
+        document = await self._collection.find_one(
+            {"status": {"$in": [s.value for s in statuses]}, "finished_at": {"$ne": None}},
+            sort=[("finished_at", DESCENDING)],
+            projection={"_id": False, "status": True, "started_at": True, "finished_at": True},
+        )
+        return None if document is None else IndexJobRead.model_validate(document)

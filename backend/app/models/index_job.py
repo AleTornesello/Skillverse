@@ -37,3 +37,11 @@ class IndexJobRunRead(BaseModel):
     """Outcome of a scan started through the API."""
 
     status: IndexJobStatus
+
+
+class IndexJobRead(BaseModel):
+    """A finished scan, as shown to visitors (e.g. "last scan" in the web app)."""
+
+    status: IndexJobStatus
+    started_at: datetime
+    finished_at: datetime

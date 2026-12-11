@@ -49,6 +49,21 @@ export const TOOL_LABELS: Record<Tool, string> = {
   unknown: 'Unknown tool',
 }
 
+/**
+ * The model family a tool ships with. A tool chip is redundant next to its own family's chip, so
+ * the two merge into one. Mirrors the indexer's tool-to-family rules; Windsurf has no family.
+ */
+export const TOOL_MODEL_FAMILY: Partial<Record<Tool, ModelFamily>> = {
+  'claude-code': 'claude',
+  codex: 'gpt',
+  'gemini-cli': 'gemini',
+  'github-copilot': 'copilot',
+  cursor: 'cursor',
+  opencode: 'opencode',
+  qoder: 'qoder',
+  antigravity: 'antigravity',
+}
+
 const ACRONYMS = new Set(['ai', 'api', 'cd', 'ci', 'llm', 'qa', 'seo', 'sql', 'ui', 'ux'])
 
 /** Fallback label for a category slug when the API's display name is not at hand. */

@@ -15,8 +15,10 @@ export type UpdatedOption = keyof typeof UPDATED_OPTIONS
 
 export const SORT_OPTIONS = {
   relevance: 'Best match',
-  name: 'Name',
+  stars_desc: 'Most popular',
+  stars_asc: 'Least popular',
   updated: 'Recently updated',
+  name: 'Name',
 } as const
 
 export type SortOption = keyof typeof SORT_OPTIONS
@@ -40,7 +42,7 @@ export interface BrowseFilters {
   stars?: number
   /** When set, at most this many items of one repository before others get a turn. */
   perRepo?: number
-  /** Omitted for the default order: best match while searching, otherwise name. */
+  /** Omitted for the default order: best match while searching, otherwise most popular. */
   sort?: SortOption
 }
 
@@ -107,10 +109,17 @@ export function hasCriteria(filters: BrowseFilters): boolean {
   return Boolean(filters.q) || activeFilterCount(filters) > 0
 }
 
-/** The sort the list is shown in: the chosen one, else best match while searching, else name. */
+/** The sort the list is shown in: the chosen one, else the default (see `defaultSort`). */
 export function effectiveSort(filters: BrowseFilters): SortOption {
-  if (filters.sort === 'relevance' && !filters.q) return 'name'
-  return filters.sort ?? (filters.q ? 'relevance' : 'name')
+  if (filters.sort === undefined || (filters.sort === 'relevance' && !filters.q)) {
+    return defaultSort(filters)
+  }
+  return filters.sort
+}
+
+/** The order used when none is chosen: best match while searching, otherwise most popular. */
+export function defaultSort(filters: BrowseFilters): SortOption {
+  return filters.q ? 'relevance' : 'stars_desc'
 }
 
 function monthsBefore(date: Date, months: number) {

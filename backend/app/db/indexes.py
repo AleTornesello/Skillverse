@@ -7,6 +7,14 @@ from app.db import collections
 from app.db.client import MongoDocument
 
 
+def _stars_indexes(direction: int) -> list[IndexModel]:
+    order = [("repo_stars", direction), ("last_activity_at", DESCENDING), ("_id", ASCENDING)]
+    return [
+        IndexModel([("is_primary", ASCENDING), ("category", ASCENDING), *order]),
+        IndexModel([("is_primary", ASCENDING), *order]),
+    ]
+
+
 def _item_indexes() -> list[IndexModel]:
     # Lists only show primary copies (`is_primary`), so it leads every listing index.
     return [
@@ -41,9 +49,12 @@ def _item_indexes() -> list[IndexModel]:
             [("is_primary", ASCENDING), ("category", ASCENDING), ("last_activity_at", DESCENDING)]
         ),
         IndexModel([("is_primary", ASCENDING), ("last_activity_at", DESCENDING)]),
-        # "Minimum stars" filter, within a category or across all of them.
-        IndexModel([("is_primary", ASCENDING), ("category", ASCENDING), ("repo_stars", ASCENDING)]),
-        IndexModel([("is_primary", ASCENDING), ("repo_stars", ASCENDING)]),
+        # "Minimum stars" filter and both popularity sorts (stars, then last update), within a
+        # category or across all of them. `_id` ends the keys, as it ends the sort, so each index
+        # gives the whole order; the update runs newest first both ways, so each direction needs
+        # its own.
+        *_stars_indexes(DESCENDING),
+        *_stars_indexes(ASCENDING),
         # Full-text search.
         IndexModel(
             [("name", TEXT), ("description", TEXT), ("tags", TEXT)],

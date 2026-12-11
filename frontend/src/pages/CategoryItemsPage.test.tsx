@@ -101,6 +101,29 @@ describe('CategoryItemsPage', () => {
     expect(lastUrl?.searchParams.get('page')).toBe('2')
   })
 
+  it('sorts by popularity by default and offers both directions', async () => {
+    const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
+    const router = renderRoute('/agents/categories/bug-hunting')
+    await screen.findByRole('link', { name: 'bug-hunter' })
+
+    const first = requests.find((url) => url.pathname === '/api/v1/agents')
+    expect(first?.searchParams.get('sort')).toBe('stars_desc')
+    const select = screen.getByLabelText('Sort by')
+    expect(select).toHaveDisplayValue('Most popular')
+
+    fireEvent.change(select, { target: { value: 'stars_asc' } })
+
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('sort')).toBe('stars_asc')
+    })
+    expect(router.state.location.search).toBe('?sort=stars_asc')
+    fireEvent.change(select, { target: { value: 'stars_desc' } })
+    // The default order is not written to the URL.
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('')
+    })
+  })
+
   it('sorts by last update without spreading across repositories', async () => {
     const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
     renderRoute('/agents/categories/bug-hunting?page=2')

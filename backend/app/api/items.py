@@ -17,6 +17,8 @@ class ItemListSort(StrEnum):
     NAME = ItemSort.NAME.value
     RECENT = ItemSort.RECENT.value
     UPDATED = ItemSort.UPDATED.value
+    STARS_DESC = ItemSort.STARS_DESC.value
+    STARS_ASC = ItemSort.STARS_ASC.value
     RELEVANCE = ItemSort.RELEVANCE.value
 
 

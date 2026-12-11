@@ -36,6 +36,10 @@ class ItemSort(StrEnum):
     RECENT = "recent"
     # Most recently changed on GitHub first; items whose date is unknown come last.
     UPDATED = "updated"
+    # By the stars of the item's repository, most or fewest first; on equal stars, the most
+    # recently updated first (unknown dates last).
+    STARS_DESC = "stars_desc"
+    STARS_ASC = "stars_asc"
     CATEGORY = "category"
 
 
@@ -128,6 +132,10 @@ def _sort_spec(sort: ItemSort, *, relevance: bool) -> list[tuple[str, int]]:
         return [("indexed_at", DESCENDING), ("_id", ASCENDING)]
     if sort is ItemSort.UPDATED:
         return [("last_activity_at", DESCENDING), ("_id", ASCENDING)]
+    if sort is ItemSort.STARS_DESC:
+        return [("repo_stars", DESCENDING), ("last_activity_at", DESCENDING), ("_id", ASCENDING)]
+    if sort is ItemSort.STARS_ASC:
+        return [("repo_stars", ASCENDING), ("last_activity_at", DESCENDING), ("_id", ASCENDING)]
     return [("name", ASCENDING), ("_id", ASCENDING)]
 
 

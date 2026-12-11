@@ -172,6 +172,8 @@ async def test_find_filters_by_repository_and_activity(db: AsyncDatabase[MongoDo
     assert await repo.set_repo_stars("acme/tools", 120) == 1
     assert await repo.set_repo_stars("acme/tools", 120) == 0
     assert await names(ItemFilter(min_stars=100)) == ["a"]
+    assert await names(ItemFilter(), ItemSort.STARS_DESC) == ["a", "b", "c"]
+    assert await names(ItemFilter(), ItemSort.STARS_ASC) == ["b", "c", "a"]
 
 
 async def test_list_names_and_set_category(db: AsyncDatabase[MongoDocument]) -> None:

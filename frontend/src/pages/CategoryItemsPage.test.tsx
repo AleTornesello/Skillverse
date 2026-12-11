@@ -18,14 +18,68 @@ describe('CategoryItemsPage', () => {
     expect(url?.searchParams.get('category')).toBe('bug-hunting')
   })
 
-  it('asks for results spread across repositories', async () => {
+  it('lists in plain order until the per-project limit is turned on', async () => {
+    const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
+    const router = renderRoute('/agents/categories/bug-hunting')
+    await screen.findByRole('link', { name: 'bug-hunter' })
+    expect(requests[0]?.searchParams.has('per_repo')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(screen.queryByLabelText('Max per project')).toBeNull()
+
+    fireEvent.click(screen.getByLabelText('Limit items per project'))
+
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('per_repo')).toBe('3')
+    })
+    fireEvent.change(screen.getByLabelText('Max per project'), { target: { value: '5' } })
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('per_repo')).toBe('5')
+    })
+    expect(router.state.location.search).toBe('?per_repo=5')
+
+    fireEvent.click(screen.getByLabelText('Limit items per project'))
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('')
+    })
+    expect(screen.queryByLabelText('Max per project')).toBeNull()
+  })
+
+  it('ignores an out-of-range per-project limit', async () => {
+    const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
+    renderRoute('/agents/categories/bug-hunting?per_repo=2')
+    await screen.findByRole('link', { name: 'bug-hunter' })
+    fireEvent.click(screen.getByRole('button', { name: /Filters/ }))
+
+    const input = screen.getByLabelText('Max per project')
+    fireEvent.change(input, { target: { value: '0' } })
+
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(requests.at(-1)?.searchParams.get('per_repo')).toBe('2')
+  })
+
+  it('filters by project stars', async () => {
     const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
     renderRoute('/agents/categories/bug-hunting')
-
     await screen.findByRole('link', { name: 'bug-hunter' })
-    expect(
-      requests.find((url) => url.pathname === '/api/v1/agents')?.searchParams.get('per_repo'),
-    ).toBe('2')
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+
+    fireEvent.change(screen.getByLabelText('Project stars'), { target: { value: '100' } })
+
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('min_stars')).toBe('100')
+    })
+  })
+
+  it('counts the stars filter and the per-project limit on the filters badge', async () => {
+    mockApi({ '/api/v1/agents': () => page([summary()]) })
+    renderRoute('/agents/categories/bug-hunting?stars=250&per_repo=3')
+    await screen.findByRole('link', { name: 'bug-hunter' })
+
+    const trigger = screen.getByRole('button', { name: /Filters/ })
+    expect(trigger).toHaveTextContent('2 filters applied')
+    fireEvent.click(trigger)
+    // A star count that isn't a preset is still offered, so the select shows the real filter.
+    expect(screen.getByLabelText('Project stars')).toHaveValue('250')
   })
 
   it('pages through the results', async () => {

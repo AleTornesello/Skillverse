@@ -44,6 +44,8 @@ export interface ItemQueryFilters {
   /** ISO date-times bounding when the item's files last changed on GitHub. */
   updatedAfter?: string
   updatedBefore?: string
+  /** Only items of repositories with at least this many GitHub stars. */
+  minStars?: number
 }
 
 function filterParams(filters: ItemQueryFilters) {
@@ -53,6 +55,7 @@ function filterParams(filters: ItemQueryFilters) {
     repository: filters.repository,
     updated_after: filters.updatedAfter,
     updated_before: filters.updatedBefore,
+    min_stars: filters.minStars,
   }
 }
 

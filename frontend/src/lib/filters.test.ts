@@ -42,9 +42,26 @@ describe('filters', () => {
     expect(filtersQuery({ updated: 'month' })).toBe('?updated=month')
   })
 
+  it('reads stars and the per-project limit as positive whole numbers', () => {
+    expect(parseFilters(new URLSearchParams('stars=100&per_repo=3'))).toMatchObject({
+      stars: 100,
+      perRepo: 3,
+    })
+    expect(parseFilters(new URLSearchParams('stars=0&per_repo=101'))).toMatchObject({
+      stars: undefined,
+      perRepo: undefined,
+    })
+    expect(parseFilters(new URLSearchParams('stars=1e3&per_repo=-2'))).toMatchObject({
+      stars: undefined,
+      perRepo: undefined,
+    })
+    expect(filtersToParams({ stars: 500, perRepo: 4 }).toString()).toBe('stars=500&per_repo=4')
+  })
+
   it('counts advanced filters but not the search text or the sort', () => {
     expect(activeFilterCount({ q: 'x', sort: 'name' })).toBe(0)
     expect(activeFilterCount({ model: 'claude', repo: 'acme', updated: 'outdated' })).toBe(3)
+    expect(activeFilterCount({ stars: 100, perRepo: 3 })).toBe(2)
   })
 
   it('sorts by best match only while searching', () => {

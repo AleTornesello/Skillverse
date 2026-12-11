@@ -166,3 +166,23 @@ async def test_plain_forbidden_is_not_retried(github: GitHubClient) -> None:
     with pytest.raises(GitHubError):
         await github.get_repository("o/r")
     assert route.call_count == 1
+
+
+@respx.mock
+async def test_get_file_bytes_keeps_binary_content(github: GitHubClient) -> None:
+    respx.get(f"{BASE}/repos/o/r/contents/logo.png").mock(
+        return_value=httpx.Response(200, content=b"\x89PNG\xff")
+    )
+
+    assert await github.get_file_bytes("o/r", "logo.png", "abc") == b"\x89PNG\xff"
+
+
+@respx.mock
+async def test_client_without_token_sends_no_authorization() -> None:
+    route = respx.get(f"{BASE}/repos/o/r").mock(return_value=httpx.Response(200, json={}))
+    http = GitHubClient.create_http_client(BASE, None)
+
+    await http.get("/repos/o/r")
+    await http.aclose()
+
+    assert "Authorization" not in route.calls.last.request.headers

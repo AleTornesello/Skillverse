@@ -186,6 +186,9 @@ class FakeItemRepository:
         removed = [i for i in item_ids if self.documents.pop(i, None) is not None]
         return len(removed)
 
+    async def repository_names(self) -> list[str]:
+        return list(dict.fromkeys(d.repo_full_name for d in self.documents.values()))
+
     async def count_for_repository(self, repo_full_name: str) -> int:
         return sum(
             1
@@ -224,6 +227,9 @@ class FakeSourceRepositoryRepository:
     async def get(self, full_name: str) -> RepositoryRead | None:
         doc = self.documents.get(full_name)
         return None if doc is None else RepositoryRead.model_validate(doc.model_dump())
+
+    async def missing(self, full_names: list[str]) -> list[str]:
+        return [name for name in full_names if name not in self.documents]
 
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         doc = self.documents.get(full_name)

@@ -15,6 +15,12 @@ class SourceRepositoryRepository:
         document = await self._collection.find_one({"full_name": full_name}, {"_id": 0})
         return None if document is None else RepositoryRead.model_validate(document)
 
+    async def missing(self, full_names: list[str]) -> list[str]:
+        """The given full names that have no repository document."""
+        cursor = self._collection.find({"full_name": {"$in": full_names}}, {"full_name": 1})
+        existing = {str(doc["full_name"]) async for doc in cursor}
+        return [name for name in full_names if name not in existing]
+
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         """The commit and scan queries the repository was last indexed with."""
         document = await self._collection.find_one(

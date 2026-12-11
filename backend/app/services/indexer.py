@@ -99,8 +99,12 @@ class IndexerService:
         status = IndexJobStatus.SUCCEEDED
         error: str | None = None
         try:
-            full_names = await self.discover_repositories()
-            stats.repositories_found = len(full_names)
+            discovered = await self.discover_repositories()
+            stats.repositories_found = len(discovered)
+            # Repositories whose items were stored without the repository (by scans cut short
+            # before it was saved first) come first, so their project pages come back.
+            orphans = await self._orphaned_repositories()
+            full_names = orphans + [name for name in discovered if name not in orphans]
             for full_name in full_names:
                 if self._budget_exhausted(started_at):
                     status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
@@ -172,6 +176,12 @@ class IndexerService:
             await self._repositories.delete_empty(sorted(touched))
             logger.info("pruned items outside the scan queries", extra={"removed": removed})
         return removed
+
+    async def _orphaned_repositories(self) -> list[str]:
+        names: dict[str, None] = {}
+        for repository in self._items.values():
+            names.update(dict.fromkeys(await repository.repository_names()))
+        return await self._repositories.missing(sorted(names))
 
     def _budget_exhausted(self, started_at: datetime) -> bool:
         budget = self._options.time_budget_seconds

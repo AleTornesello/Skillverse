@@ -320,6 +320,10 @@ class ItemRepository:
         result = await self._collection.delete_many({"_id": {"$in": object_ids}})
         return result.deleted_count
 
+    async def repository_names(self) -> list[str]:
+        """Full names of the repositories that hold at least one item."""
+        return [str(name) for name in await self._collection.distinct("repo_full_name")]
+
     async def count_for_repository(self, repo_full_name: str) -> int:
         """Number of distinct items (identical copies count once)."""
         return await self._collection.count_documents(

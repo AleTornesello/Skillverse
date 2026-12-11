@@ -507,3 +507,20 @@ async def test_time_budget_stops_a_large_repository_between_files(world: World) 
     repository = await world.repositories.get("acme/tools")
     assert repository is not None
     assert repository.commit_sha == ""
+
+
+@respx.mock
+async def test_items_without_their_repository_are_indexed_again(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    await world.indexer().run()
+    # An older scan stored the items but never saved the repository.
+    del world.repositories.documents["acme/tools"]
+    mock_search()
+
+    status = await world.indexer().run()
+
+    assert status is IndexJobStatus.SUCCEEDED
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert repository.skills_count == 1

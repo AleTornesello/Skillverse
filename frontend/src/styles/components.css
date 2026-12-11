@@ -141,6 +141,14 @@
   font-weight: var(--weight-semibold);
 }
 
+/* GitHub star count. */
+.badge--stars {
+  border-color: color-mix(in srgb, var(--color-star) 45%, transparent);
+  background: var(--color-star-soft);
+  color: var(--color-star);
+  font-weight: var(--weight-semibold);
+}
+
 /* Form controls */
 .field {
   display: inline-flex;

@@ -97,7 +97,7 @@ export function RepositoryPage() {
               <h1>{repository.data.full_name}</h1>
               {repository.data.description && <p>{repository.data.description}</p>}
               <p className="repo-header__meta">
-                <span className="badge">★ {repository.data.stars}</span>
+                <span className="badge badge--stars">★ {repository.data.stars}</span>
                 {repository.data.language && (
                   <span className="badge">{repository.data.language}</span>
                 )}

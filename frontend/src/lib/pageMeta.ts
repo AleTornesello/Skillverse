@@ -1,0 +1,102 @@
+import type { CatalogItemSummary, ItemKind, RepositoryRead } from '../api/catalog'
+import { categoryLabel, KIND_LABELS, PATH_BY_KIND, repositoryUrl } from './catalog'
+
+// Titles and descriptions of each page, for the browser tab, search engines and link previews.
+// Keep them in sync with backend/app/services/page_meta.py, which gives the same tags to link
+// preview crawlers (they do not run JavaScript), and with the defaults in index.html.
+
+export const SITE_NAME = 'Skillverse'
+
+/** Title (without the site name, as Open Graph wants it), description and canonical path. */
+export interface PageMeta {
+  title: string
+  description: string
+  path: string
+}
+
+// WhatsApp shows two lines of description and search engines about 160 characters.
+const MAX_DESCRIPTION = 160
+
+/** One line of text, cut at a word boundary to fit a preview. */
+export function plainDescription(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  if (line.length <= MAX_DESCRIPTION) return line
+  const cut = line
+    .slice(0, MAX_DESCRIPTION - 1)
+    .replace(/\s+\S*$/, '')
+    .replace(/[ ,.;:]+$/, '')
+  return `${cut}…`
+}
+
+function counted(n: number, kind: ItemKind): string {
+  const labels = KIND_LABELS[kind]
+  return `${String(n)} ${(n === 1 ? labels.singular : labels.plural).toLowerCase()}`
+}
+
+export const HOME_META: PageMeta = {
+  title: 'Discover AI agents and skills from GitHub',
+  description:
+    'Discover AI agents and skills published on GitHub: browse by category, compare models ' +
+    'and tools, and install them in one click.',
+  path: '/',
+}
+
+export function kindMeta(kind: ItemKind): PageMeta {
+  const { singular, plural } = KIND_LABELS[kind]
+  return {
+    title: `AI ${plural.toLowerCase()} by category`,
+    description: plainDescription(
+      `Browse open-source AI ${plural.toLowerCase()} published on GitHub, grouped by category. ` +
+        `Find the right ${singular.toLowerCase()} for Claude Code, Copilot, Cursor and more.`,
+    ),
+    path: `/${PATH_BY_KIND[kind]}`,
+  }
+}
+
+export function categoryMeta(kind: ItemKind, slug: string, total?: number): PageMeta {
+  const name = categoryLabel(slug)
+  const plural = KIND_LABELS[kind].plural.toLowerCase()
+  const found = total ? counted(total, kind) : plural
+  return {
+    title: `${name} ${plural}`,
+    description: plainDescription(
+      `Browse ${found} for ${name} published on GitHub, on Skillverse.`,
+    ),
+    path: `/${PATH_BY_KIND[kind]}/categories/${encodeURIComponent(slug)}`,
+  }
+}
+
+/** The project page, or the one item it shows. */
+export function repositoryMeta(
+  repository: RepositoryRead,
+  item:
+    Pick<CatalogItemSummary, 'id' | 'kind' | 'name' | 'description' | 'repo_full_name'> | undefined,
+): PageMeta {
+  const fullName = repository.full_name
+  if (item) {
+    const singular = KIND_LABELS[item.kind].singular
+    return {
+      title: `${item.name} · ${singular.toLowerCase()} in ${fullName}`,
+      description: plainDescription(
+        item.description || `${singular} ${item.name} from ${fullName}, on Skillverse.`,
+      ),
+      path: repositoryUrl(item),
+    }
+  }
+  const contents = (
+    [
+      ['agent', repository.agents_count],
+      ['skill', repository.skills_count],
+    ] as const
+  )
+    .filter(([, count]) => count > 0)
+    .map(([kind, count]) => counted(count, kind))
+    .join(' and ')
+  const summary = `${contents || 'AI agents and skills'} from ${fullName}, on Skillverse.`
+  const about = repository.description?.trim()
+  return {
+    title: fullName,
+    description: plainDescription(about ? `${about} · ${summary}` : summary),
+    path: `/repositories/${fullName}`,
+  }
+}

@@ -11,6 +11,8 @@ import { SortSelect } from '../features/browse/SortSelect'
 import { useBrowseFilters } from '../features/browse/useBrowseFilters'
 import { categoryLabel, KIND_LABELS, kindFromPath, PATH_BY_KIND } from '../lib/catalog'
 import { effectiveSort, filtersQuery, hasCriteria, toQueryFilters } from '../lib/filters'
+import { categoryMeta } from '../lib/pageMeta'
+import { usePageMeta } from '../lib/usePageMeta'
 
 const PAGE_SIZE = 24
 
@@ -29,6 +31,10 @@ export function CategoryItemsPage() {
     pageSize: PAGE_SIZE,
     perRepo: filters.perRepo,
   })
+
+  // The count is only meaningful for the whole category, not for a filtered list.
+  const total = hasCriteria(filters) ? undefined : items.data?.total
+  usePageMeta(categoryMeta(kind ?? 'skill', category, total))
 
   if (kind === undefined) return <Navigate to="/" replace />
   const labels = KIND_LABELS[kind]

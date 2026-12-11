@@ -12,6 +12,8 @@ import {
 import { Breadcrumb, type Crumb } from '../components/Breadcrumb'
 import { QueryState } from '../components/QueryState'
 import { categoryLabel, KIND_LABELS, PATH_BY_KIND } from '../lib/catalog'
+import { repositoryMeta } from '../lib/pageMeta'
+import { usePageMeta } from '../lib/usePageMeta'
 import { ItemDetail } from '../features/repository/ItemDetail'
 import { RepositoryItemsNav } from '../features/repository/RepositoryItemsNav'
 import { RepositoryItemsToggle } from '../features/repository/RepositoryItemsToggle'
@@ -69,6 +71,16 @@ export function RepositoryPage() {
   // Narrow screens stack the list above the item, so it starts collapsed to keep the item in view.
   const [listOpen, setListOpen] = useState(false)
   const listId = useId()
+  usePageMeta(
+    repository.data
+      ? // Like the link preview, only a link to one item is about that item.
+        repositoryMeta(repository.data, searchParams.has('item') ? selectedItem : undefined)
+      : {
+          title: fullName,
+          description: `AI agents and skills from ${fullName}, on Skillverse.`,
+          path: `/repositories/${fullName}`,
+        },
+  )
 
   return (
     <main className="page">

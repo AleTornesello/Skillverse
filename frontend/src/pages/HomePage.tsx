@@ -1,6 +1,10 @@
 import { Link } from 'react-router'
 
+import { HOME_META } from '../lib/pageMeta'
+import { usePageMeta } from '../lib/usePageMeta'
+
 export function HomePage() {
+  usePageMeta(HOME_META)
   return (
     <main className="home">
       <section className="hero" aria-labelledby="hero-title">

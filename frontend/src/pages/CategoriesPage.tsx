@@ -10,6 +10,8 @@ import { BrowseToolbar } from '../features/browse/BrowseToolbar'
 import { useBrowseFilters } from '../features/browse/useBrowseFilters'
 import { KIND_LABELS, kindFromPath, PATH_BY_KIND } from '../lib/catalog'
 import { filtersQuery, hasCriteria, toQueryFilters } from '../lib/filters'
+import { kindMeta } from '../lib/pageMeta'
+import { usePageMeta } from '../lib/usePageMeta'
 
 /** Best matches shown above the categories while searching. */
 const TOP_MATCHES = 6
@@ -31,6 +33,8 @@ export function CategoriesPage() {
     pageSize: TOP_MATCHES,
     enabled: searching,
   })
+
+  usePageMeta(kindMeta(kind ?? 'skill'))
 
   if (kind === undefined) return <Navigate to="/" replace />
   const labels = KIND_LABELS[kind]

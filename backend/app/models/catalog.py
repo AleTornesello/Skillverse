@@ -25,6 +25,8 @@ class Tool(StrEnum):
     QODER = "qoder"
     ANTIGRAVITY = "antigravity"
     WINDSURF = "windsurf"
+    # GitHub Agentic Workflows (`gh aw`): run in GitHub Actions by the engine they name.
+    GITHUB_AGENTIC_WORKFLOWS = "github-agentic-workflows"
     UNKNOWN = "unknown"
 
 
@@ -89,8 +91,26 @@ class ItemGrouping(BaseModel):
     last_activity_at: datetime | None = None
 
 
+class WorkflowDetails(BaseModel):
+    """How a GitHub Agentic Workflow runs, read from its frontmatter."""
+
+    # Events from `on:` (`issues`, `pull_request`, `schedule`, `slash_command`...).
+    triggers: list[str] = Field(default_factory=list)
+    # Cron expressions or fuzzy schedules (`daily`, `weekly on monday`) of a scheduled workflow.
+    schedules: list[str] = Field(default_factory=list)
+    # The AI engine that runs it (`copilot`, `claude`, `codex`, `gemini`, `custom`); `None` when
+    # unset, which means GitHub Copilot.
+    engine: str | None = None
+    # Tools the agent may use (`github`, `bash`, `edit`, `web-fetch`, MCP servers...).
+    tools: list[str] = Field(default_factory=list)
+    # What it may write back to GitHub through safe outputs (`create-issue`, `add-comment`...).
+    safe_outputs: list[str] = Field(default_factory=list)
+    # GitHub token permissions, scope -> `read` / `write` / `none` (`all` for `read-all`...).
+    permissions: dict[str, str] = Field(default_factory=dict)
+
+
 class CatalogItemFields(BaseModel):
-    """What the indexer extracts from a skill/agent definition file."""
+    """What the indexer extracts from a skill/agent/workflow definition file."""
 
     name: str
     description: str
@@ -101,6 +121,8 @@ class CatalogItemFields(BaseModel):
     model: str | None
     frontmatter: dict[str, str]
     body: str
+    # Only on agentic workflows.
+    workflow: WorkflowDetails | None = None
 
 
 class CatalogItemDocument(ItemGrouping, CatalogItemFields, ItemSource):
@@ -138,6 +160,8 @@ class CatalogItemSummary(BaseModel):
     last_activity_at: datetime | None = None
     model_families: list[ModelFamily]
     variants: list[ItemVariant]
+    # Only on agentic workflows: their triggers, engine, tools and permissions.
+    workflow: WorkflowDetails | None = None
 
 
 class CatalogItemRead(CatalogItemSummary):

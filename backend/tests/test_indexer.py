@@ -525,3 +525,56 @@ async def test_items_without_their_repository_are_indexed_again(world: World) ->
     repository = await world.repositories.get("acme/tools")
     assert repository is not None
     assert repository.skills_count == 1
+
+
+WORKFLOW = (
+    "---\non:\n  issues:\n    types: [opened]\nengine: claude\n---\n# Issue Triage\nLabel it."
+)
+
+
+@respx.mock
+async def test_scan_indexes_agentic_workflows(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {
+            ".github/workflows/issue-triage.md": WORKFLOW,
+            ".github/workflows/issue-triage.lock.yml": "jobs: {}",
+            ".github/workflows/ci.yml": "on: push",
+            ".github/workflows/shared/tools.md": "---\ntools:\n  github:\n---\n",
+        },
+    )
+
+    await world.indexer(
+        queries=["path:.claude/agents", "path:.github/workflows extension:md"]
+    ).run()
+
+    [workflow] = world.items[ItemKind.WORKFLOW].documents.values()
+    assert workflow.name == "Issue Triage"
+    assert workflow.tool == Tool.GITHUB_AGENTIC_WORKFLOWS
+    assert workflow.model_family == ModelFamily.CLAUDE
+    assert workflow.model_families == [ModelFamily.CLAUDE]
+    assert workflow.workflow is not None and workflow.workflow.triggers == ["issues"]
+    assert workflow.last_commit_at is not None
+    repo = world.repositories.documents["acme/tools"]
+    assert (repo.skills_count, repo.agents_count, repo.workflows_count) == (0, 0, 1)
+
+
+@respx.mock
+async def test_repository_with_only_workflows_is_kept_when_pruning(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository(
+        "acme/tools",
+        "sha1",
+        {".github/workflows/issue-triage.md": WORKFLOW, "skills/pdf/SKILL.md": SKILL},
+    )
+    queries = ["filename:SKILL.md", "path:.github/workflows extension:md"]
+    await world.indexer(queries=queries).run()
+
+    # Dropping the skills query prunes the skill but keeps the repository for its workflow.
+    await world.indexer(queries=queries[1:]).run()
+
+    assert len(world.items[ItemKind.SKILL].documents) == 0
+    assert world.repositories.documents["acme/tools"].workflows_count == 1
+

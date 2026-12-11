@@ -6,6 +6,7 @@ a page of the web app into its title and description; `app.api.pages` renders th
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from app.core.errors import NotFoundError
@@ -21,10 +22,21 @@ SITE_DESCRIPTION = (
     "and tools, and install them in one click."
 )
 # URL segment of each kind in the web app (keep in sync with `PATH_BY_KIND` in the frontend).
-KIND_PATHS: dict[ItemKind, str] = {ItemKind.AGENT: "agents", ItemKind.SKILL: "skills"}
+KIND_PATHS: dict[ItemKind, str] = {
+    ItemKind.AGENT: "agents",
+    ItemKind.SKILL: "skills",
+    ItemKind.WORKFLOW: "workflows",
+}
 _KIND_LABELS: dict[ItemKind, tuple[str, str]] = {
     ItemKind.AGENT: ("Agent", "Agents"),
     ItemKind.SKILL: ("Skill", "Skills"),
+    ItemKind.WORKFLOW: ("Agentic workflow", "Agentic workflows"),
+}
+# Where each kind runs, for the description of its listing page.
+_KIND_TOOLS: dict[ItemKind, str] = {
+    ItemKind.AGENT: "Claude Code, Copilot, Cursor and more",
+    ItemKind.SKILL: "Claude Code, Copilot, Cursor and more",
+    ItemKind.WORKFLOW: "GitHub Actions, with Copilot, Claude, Codex or Gemini",
 }
 # WhatsApp shows two lines of description and search engines about 160 characters.
 _MAX_DESCRIPTION = 160
@@ -56,6 +68,14 @@ def _count(n: int, singular: str, plural: str) -> str:
     return f"{n} {singular.lower() if n == 1 else plural.lower()}"
 
 
+def _join(parts: Iterable[str]) -> str:
+    """`a`, `a and b`, `a, b and c`."""
+    words = list(parts)
+    if len(words) <= 1:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
+
+
 class PageMetaService:
     def __init__(self, catalog: CatalogService) -> None:
         self._catalog = catalog
@@ -69,8 +89,7 @@ class PageMetaService:
             title=f"AI {plural.lower()} by category",
             description=_plain(
                 f"Browse open-source AI {plural.lower()} published on GitHub, grouped by "
-                f"category. Find the right {singular.lower()} for Claude Code, Copilot, "
-                "Cursor and more."
+                f"category. Find the right {singular.lower()} for {_KIND_TOOLS[kind]}."
             ),
             path=f"/{KIND_PATHS[kind]}",
         )
@@ -104,11 +123,12 @@ class PageMetaService:
                 path=f"{path}?kind={item.kind.value}&item={item.id}",
                 og_type="article",
             )
-        contents = " and ".join(
+        contents = _join(
             _count(count, *_KIND_LABELS[k])
             for k, count in (
                 (ItemKind.AGENT, repository.agents_count),
                 (ItemKind.SKILL, repository.skills_count),
+                (ItemKind.WORKFLOW, repository.workflows_count),
             )
             if count
         )

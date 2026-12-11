@@ -24,7 +24,7 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "api" } },
     {
-      "source": "/(agents|skills)",
+      "source": "/(agents|skills|workflows)",
       "has": [
         {
           "type": "header",
@@ -35,7 +35,7 @@
       "destination": { "service": "api" }
     },
     {
-      "source": "/(agents|skills)/categories/:category",
+      "source": "/(agents|skills|workflows)/categories/:category",
       "has": [
         {
           "type": "header",

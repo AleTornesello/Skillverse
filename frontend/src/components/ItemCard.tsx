@@ -4,6 +4,7 @@ import type { CatalogItemSummary } from '../api/catalog'
 import { repositoryUrl } from '../lib/catalog'
 import { ModelBadges } from './ModelBadges'
 import { StaleNotice } from './StaleNotice'
+import { WorkflowTriggerBadges } from './WorkflowTriggerBadges'
 
 export function ItemCard({ item }: Readonly<{ item: CatalogItemSummary }>) {
   return (
@@ -17,6 +18,7 @@ export function ItemCard({ item }: Readonly<{ item: CatalogItemSummary }>) {
       {item.description && <p className="card__description">{item.description}</p>}
       <div className="card__chips">
         <ModelBadges {...item} />
+        {item.workflow && <WorkflowTriggerBadges workflow={item.workflow} />}
         <StaleNotice lastActivityAt={item.last_activity_at} variant="badge" />
       </div>
     </article>

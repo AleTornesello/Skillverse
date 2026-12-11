@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { mockApi, page } from '../test/mockApi'
-import { summary } from '../test/fixtures'
+import { summary, workflowDetail } from '../test/fixtures'
 import { renderRoute } from '../test/renderWithProviders'
 
 describe('CategoryItemsPage', () => {
@@ -16,6 +16,22 @@ describe('CategoryItemsPage', () => {
     expect(screen.getByText('Claude Code · sonnet')).toBeVisible()
     const url = requests.find((u) => u.pathname === '/api/v1/agents')
     expect(url?.searchParams.get('category')).toBe('bug-hunting')
+  })
+
+  it('lists agentic workflows with what starts them', async () => {
+    const requests = mockApi({ '/api/v1/workflows': () => page([workflowDetail()]) })
+    renderRoute('/workflows/categories/issue-triage')
+
+    const link = await screen.findByRole('link', { name: 'Issue Triage' })
+    expect(link).toHaveAttribute('href', '/repositories/acme/tools?kind=workflow&item=w1')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Issue triage agentic workflows',
+    )
+    const card = link.closest('article')
+    expect(card).not.toBeNull()
+    expect(within(card as HTMLElement).getByText('issues')).toBeVisible()
+    expect(within(card as HTMLElement).getByText('GitHub Agentic Workflows')).toBeVisible()
+    expect(requests.some((u) => u.pathname === '/api/v1/workflows')).toBe(true)
   })
 
   it('lists in plain order until the per-project limit is turned on', async () => {

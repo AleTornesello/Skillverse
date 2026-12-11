@@ -267,6 +267,7 @@ class IndexerService:
                     commit_sha=commit_sha,
                     blob_sha=entry.sha,
                     last_commit_at=last_commit_at,
+                    repo_stars=repo.stargazers_count,
                     html_url=f"{repo.html_url}/blob/{commit_sha}/{entry.path}",
                     indexed_at=now,
                     created_at=now,

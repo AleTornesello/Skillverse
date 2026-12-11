@@ -50,6 +50,8 @@ class GitHubBranch(BaseModel):
 class GitHubTreeEntry(BaseModel):
     path: str
     type: str
+    # Git file mode: `120000` is a symbolic link, `160000` a submodule.
+    mode: str | None = None
     # Git object id of the entry: changes whenever the file's content changes.
     sha: str | None = None
     size: int | None = None

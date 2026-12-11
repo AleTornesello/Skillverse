@@ -4,9 +4,9 @@ from dataclasses import replace
 from enum import StrEnum
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response, status
 
-from app.api.dependencies import CatalogServiceDep
+from app.api.dependencies import CatalogServiceDep, DownloadServiceDep
 from app.api.params import MAX_PAGE_SIZE, ItemFilterDep, PaginationDep
 from app.models.catalog import CatalogItemRead, CatalogItemSummary, ItemKind, Page
 from app.models.errors import ErrorResponse
@@ -67,5 +67,52 @@ def create_items_router(kind: ItemKind) -> APIRouter:
     )
     async def get_item(item_id: str, service: CatalogServiceDep) -> CatalogItemRead:
         return await service.get_item(kind, item_id)
+
+    file_description = (
+        "a zip of the skill's folder, with the folder at the archive's root"
+        if kind is ItemKind.SKILL
+        else "the agent's definition file"
+    )
+    file_media_types = (
+        ["application/zip"]
+        if kind is ItemKind.SKILL
+        else ["text/markdown", "application/toml", "text/plain"]
+    )
+
+    @router.get(
+        "/{item_id}/download",
+        response_class=Response,
+        responses={
+            status.HTTP_200_OK: {
+                "description": f"The {kind.value} as a file: {file_description}",
+                "content": {
+                    media_type: {"schema": {"type": "string", "format": "binary"}}
+                    for media_type in file_media_types
+                },
+            },
+            status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+            status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
+            status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorResponse},
+        },
+        summary=f"Download one {kind.value} ({file_description}), read from GitHub",
+        description=(
+            "The files are read from GitHub at the commit the item was indexed from. Fails "
+            "with `download_too_large` when they exceed the download limits, and with "
+            "`source_unavailable` when GitHub is rate limiting or failing."
+        ),
+        operation_id=f"download_{kind.value}",
+    )
+    async def download_item(item_id: str, service: DownloadServiceDep) -> Response:
+        download = await service.download(kind, item_id)
+        return Response(
+            content=download.content,
+            media_type=download.media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{download.filename}"',
+                # Repository content is untrusted: never let a browser render it as a page.
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "public, max-age=3600",
+            },
+        )
 
     return router

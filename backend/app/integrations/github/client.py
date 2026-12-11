@@ -63,15 +63,18 @@ class GitHubClient:
         self._clock = clock
 
     @staticmethod
-    def create_http_client(base_url: str, token: str) -> httpx.AsyncClient:
+    def create_http_client(base_url: str, token: str | None) -> httpx.AsyncClient:
+        """Without a token, calls are anonymous (lower rate limit; code search is refused)."""
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": _API_VERSION,
+            "User-Agent": "skillverse-indexer",
+        }
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         return httpx.AsyncClient(
             base_url=base_url,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "Authorization": f"Bearer {token}",
-                "X-GitHub-Api-Version": _API_VERSION,
-                "User-Agent": "skillverse-indexer",
-            },
+            headers=headers,
             timeout=httpx.Timeout(30.0),
             follow_redirects=True,
         )
@@ -99,12 +102,16 @@ class GitHubClient:
         return GitHubTree.model_validate(response.json())
 
     async def get_file_text(self, full_name: str, path: str, ref: str) -> str:
+        content = await self.get_file_bytes(full_name, path, ref)
+        return content.decode("utf-8", errors="replace")
+
+    async def get_file_bytes(self, full_name: str, path: str, ref: str) -> bytes:
         response = await self._request(
             f"/repos/{full_name}/contents/{_quote_path(path)}",
             params={"ref": ref},
             headers={"Accept": "application/vnd.github.raw+json"},
         )
-        return response.content.decode("utf-8", errors="replace")
+        return response.content
 
     async def get_last_commit_date(self, full_name: str, path: str, ref: str) -> datetime | None:
         """When the last commit touching `path` (up to `ref`) was made, or `None` if none did."""

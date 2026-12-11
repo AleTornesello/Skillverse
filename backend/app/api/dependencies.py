@@ -1,5 +1,6 @@
 """FastAPI dependencies that wire repositories and services for request handlers."""
 
+from collections.abc import AsyncIterator
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
@@ -7,11 +8,13 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
 from app.db.client import MongoDocument
+from app.integrations.github.client import GitHubClient
 from app.models.catalog import ItemKind
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.services.catalog import CatalogService
+from app.services.downloads import DownloadLimits, DownloadService
 from app.services.index_jobs import IndexJobService
 
 
@@ -37,6 +40,26 @@ def get_catalog_service(
 
 
 CatalogServiceDep = Annotated[CatalogService, Depends(get_catalog_service)]
+
+
+async def get_download_service(
+    catalog: CatalogServiceDep, settings: SettingsDep
+) -> AsyncIterator[DownloadService]:
+    token = settings.github_token.get_secret_value() if settings.github_token else None
+    http = GitHubClient.create_http_client(settings.github_api_url, token)
+    try:
+        yield DownloadService(
+            catalog,
+            GitHubClient(http, max_backoff_seconds=settings.download_max_backoff_seconds),
+            DownloadLimits(
+                max_files=settings.download_max_files, max_bytes=settings.download_max_bytes
+            ),
+        )
+    finally:
+        await http.aclose()
+
+
+DownloadServiceDep = Annotated[DownloadService, Depends(get_download_service)]
 
 
 def get_index_job_service(

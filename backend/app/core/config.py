@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     # below the host's time limit when the scan runs in a serverless function. Unset: no limit.
     github_scan_time_budget_seconds: float | None = None
 
+    # Downloads of skills/agents fetch their files from GitHub at the indexed commit. A skill
+    # folder with more files, or more bytes in all, than these limits is not offered as a zip.
+    download_max_files: int = 100
+    download_max_bytes: int = 5 * 1024 * 1024
+    # Longest wait, in seconds, a download accepts when GitHub asks to back off. Downloads run
+    # inside a user request, so they fail fast instead of waiting like the scanner.
+    download_max_backoff_seconds: float = 0.0
+
     @field_validator("github_scan_queries", mode="before")
     @classmethod
     def _split_queries(cls, value: object) -> object:

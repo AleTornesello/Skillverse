@@ -29,3 +29,15 @@ class ScanFailedError(DomainError):
 
 class UnauthorizedError(DomainError):
     code = "unauthorized"
+
+
+class DownloadTooLargeError(DomainError):
+    """The item's files exceed the download limits (file count or total size)."""
+
+    code = "download_too_large"
+
+
+class SourceUnavailableError(DomainError):
+    """GitHub could not serve the item's files (rate limited or failing)."""
+
+    code = "source_unavailable"

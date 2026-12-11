@@ -26,6 +26,7 @@ export function CategoriesPage() {
     kind: kind ?? 'skill',
     ...queryFilters,
     sort: 'relevance',
+    perRepo: filters.perRepo,
     page: 1,
     pageSize: TOP_MATCHES,
     enabled: searching,

@@ -47,6 +47,7 @@ def _matches(f: ItemFilter, doc: CatalogItemDocument) -> bool:
         and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
         and (not f.repository or _in_repository(f.repository, doc.repo_full_name))
         and (f.updated_after is None or (activity is not None and activity >= f.updated_after))
+        and (not f.min_stars or doc.repo_stars >= f.min_stars)
         and (f.updated_before is None or (activity is not None and activity < f.updated_before))
         and (not f.q or f.q.lower() in f"{doc.name} {doc.description}".lower())
     )
@@ -151,6 +152,14 @@ class FakeItemRepository:
     async def list_names(self) -> list[tuple[str, str, str]]:
         return [(i, d.name, d.category) for i, d in self.documents.items()]
 
+    async def set_repo_stars(self, repo_full_name: str, stars: int) -> int:
+        changed = 0
+        for item_id, doc in self.documents.items():
+            if doc.repo_full_name == repo_full_name and doc.repo_stars != stars:
+                self.documents[item_id] = doc.model_copy(update={"repo_stars": stars})
+                changed += 1
+        return changed
+
     async def set_category(self, item_ids: list[str], category: str) -> int:
         changed = [i for i in item_ids if i in self.documents]
         for item_id in changed:
@@ -230,6 +239,9 @@ class FakeSourceRepositoryRepository:
 
     async def missing(self, full_names: list[str]) -> list[str]:
         return [name for name in full_names if name not in self.documents]
+
+    async def list_stars(self) -> list[tuple[str, int]]:
+        return [(name, doc.stars) for name, doc in self.documents.items()]
 
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         doc = self.documents.get(full_name)

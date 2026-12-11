@@ -141,6 +141,7 @@ async def test_scan_indexes_skills_and_agents(world: World) -> None:
     assert agent.tool == Tool.CLAUDE_CODE
     assert agent.model_family == ModelFamily.CLAUDE
     assert agent.commit_sha == "sha1"
+    assert agent.repo_stars == 42
     assert agent.html_url == "https://github.com/acme/tools/blob/sha1/.claude/agents/bug-hunter.md"
     [skill] = world.items[ItemKind.SKILL].documents.values()
     assert skill.name == "pdf"

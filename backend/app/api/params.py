@@ -47,6 +47,10 @@ def get_item_filter(
         datetime | None,
         Query(description="Only items whose files last changed on GitHub before this time"),
     ] = None,
+    min_stars: Annotated[
+        int | None,
+        Query(ge=0, description="Only items of repositories with at least this many stars"),
+    ] = None,
 ) -> ItemFilter:
     """Filters shared by the item lists and the category counts."""
     return ItemFilter(
@@ -55,6 +59,7 @@ def get_item_filter(
         repository=repository or None,
         updated_after=updated_after,
         updated_before=updated_before,
+        min_stars=min_stars or None,
     )
 
 

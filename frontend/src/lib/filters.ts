@@ -21,6 +21,14 @@ export const SORT_OPTIONS = {
 
 export type SortOption = keyof typeof SORT_OPTIONS
 
+/** Minimum star counts offered by the stars filter. */
+export const STAR_OPTIONS = [10, 50, 100, 500, 1000, 5000, 10000] as const
+
+/** Items per repository when the per-repository limit is first turned on. */
+export const DEFAULT_PER_REPO = 3
+/** Largest per-repository limit the API accepts. */
+export const MAX_PER_REPO = 100
+
 /** What the user searched and filtered by: the state behind the browsing pages' URL. */
 export interface BrowseFilters {
   q?: string
@@ -28,6 +36,10 @@ export interface BrowseFilters {
   /** GitHub owner (`acme`) or repository (`acme/tools`). */
   repo?: string
   updated?: UpdatedOption
+  /** Only items of repositories with at least this many GitHub stars. */
+  stars?: number
+  /** When set, at most this many items of one repository before others get a turn. */
+  perRepo?: number
   /** Omitted for the default order: best match while searching, otherwise name. */
   sort?: SortOption
 }
@@ -43,6 +55,13 @@ export function isValidRepository(value: string) {
   return REPOSITORY_PATTERN.test(value)
 }
 
+/** A whole number from `min` to `max`, or `undefined`. */
+export function parseCount(value: string | null, min: number, max = Number.MAX_SAFE_INTEGER) {
+  if (value === null || !/^\d+$/.test(value)) return undefined
+  const count = Number(value)
+  return count >= min && count <= max ? count : undefined
+}
+
 export function parseFilters(params: URLSearchParams): BrowseFilters {
   const q = params.get('q')?.trim()
   const repo = params.get('repo')?.trim()
@@ -51,6 +70,8 @@ export function parseFilters(params: URLSearchParams): BrowseFilters {
     model: parseModelFamily(params.get('model')),
     repo: repo && isValidRepository(repo) ? repo : undefined,
     updated: pick(UPDATED_OPTIONS, params.get('updated')),
+    stars: parseCount(params.get('stars'), 1),
+    perRepo: parseCount(params.get('per_repo'), 1, MAX_PER_REPO),
     sort: pick(SORT_OPTIONS, params.get('sort')),
   }
 }
@@ -62,6 +83,8 @@ export function filtersToParams(filters: BrowseFilters, page = 1): URLSearchPara
   if (filters.model) params.set('model', filters.model)
   if (filters.repo) params.set('repo', filters.repo)
   if (filters.updated) params.set('updated', filters.updated)
+  if (filters.stars) params.set('stars', String(filters.stars))
+  if (filters.perRepo) params.set('per_repo', String(filters.perRepo))
   if (filters.sort) params.set('sort', filters.sort)
   if (page > 1) params.set('page', String(page))
   return params
@@ -75,7 +98,9 @@ export function filtersQuery(filters: BrowseFilters): string {
 
 /** How many advanced filters are set (the search text and the sort order don't count). */
 export function activeFilterCount(filters: BrowseFilters): number {
-  return [filters.model, filters.repo, filters.updated].filter(Boolean).length
+  return [filters.model, filters.repo, filters.updated, filters.stars, filters.perRepo].filter(
+    Boolean,
+  ).length
 }
 
 export function hasCriteria(filters: BrowseFilters): boolean {
@@ -122,6 +147,7 @@ export function toQueryFilters(filters: BrowseFilters, now: Date = new Date()): 
     q: filters.q,
     modelFamily: filters.model,
     repository: filters.repo,
+    minStars: filters.stars,
     ...updatedRange(filters.updated, now),
   }
 }

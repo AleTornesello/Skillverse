@@ -110,6 +110,8 @@ class CatalogItemDocument(ItemGrouping, CatalogItemFields, ItemSource):
     # `last_commit_at` is kept instead of being fetched again. `None` on items indexed before.
     blob_sha: str | None = None
     last_commit_at: datetime | None = None
+    # GitHub stars of the repository, copied here so lists can filter on them. 0 until set.
+    repo_stars: int = 0
     indexed_at: datetime
     created_at: datetime
     updated_at: datetime

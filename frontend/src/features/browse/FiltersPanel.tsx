@@ -6,9 +6,11 @@ import {
   activeFilterCount,
   type BrowseFilters,
   isValidRepository,
+  STAR_OPTIONS,
   UPDATED_OPTIONS,
   type UpdatedOption,
 } from '../../lib/filters'
+import { PerRepoFilter } from './PerRepoFilter'
 
 interface FiltersPanelProps {
   id: string
@@ -18,12 +20,27 @@ interface FiltersPanelProps {
 }
 
 const UPDATED_KEYS = Object.keys(UPDATED_OPTIONS) as UpdatedOption[]
+const STARS_FORMAT = new Intl.NumberFormat('en', { notation: 'compact' })
+
+/** Every cleared advanced filter, for "Clear filters". */
+const NO_FILTERS: Partial<BrowseFilters> = {
+  model: undefined,
+  repo: undefined,
+  updated: undefined,
+  stars: undefined,
+  perRepo: undefined,
+}
 
 /** The advanced filters, inside the accordion opened by `FiltersTrigger`. */
 export function FiltersPanel({ id, open, filters, onChange }: Readonly<FiltersPanelProps>) {
   const repoId = useId()
   const repoHintId = useId()
   const updatedId = useId()
+  const starsId = useId()
+  // A value typed into the URL that isn't a preset is still shown, so the select can't lie.
+  const starOptions = [...STAR_OPTIONS, ...(filters.stars ? [filters.stars] : [])]
+    .filter((value, index, all) => all.indexOf(value) === index)
+    .sort((a, b) => a - b)
   const count = activeFilterCount(filters)
 
   return (
@@ -72,13 +89,38 @@ export function FiltersPanel({ id, open, filters, onChange }: Readonly<FiltersPa
             ))}
           </select>
         </div>
+        <div className="field">
+          <label htmlFor={starsId}>Project stars</label>
+          <select
+            id={starsId}
+            className="select"
+            value={filters.stars ?? ''}
+            onChange={(event) => {
+              const stars = Number(event.target.value)
+              onChange({ stars: stars > 0 ? stars : undefined })
+            }}
+          >
+            <option value="">Any number</option>
+            {starOptions.map((stars) => (
+              <option key={stars} value={stars}>
+                ★ {STARS_FORMAT.format(stars)} or more
+              </option>
+            ))}
+          </select>
+        </div>
+        <PerRepoFilter
+          value={filters.perRepo}
+          onChange={(perRepo) => {
+            onChange({ perRepo })
+          }}
+        />
       </div>
       {count > 0 && (
         <button
           type="button"
           className="btn btn--ghost filters-panel__clear"
           onClick={() => {
-            onChange({ model: undefined, repo: undefined, updated: undefined })
+            onChange(NO_FILTERS)
           }}
         >
           Clear filters

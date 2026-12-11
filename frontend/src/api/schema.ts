@@ -536,6 +536,8 @@ export interface operations {
                 updated_after?: string | null;
                 /** @description Only items whose files last changed on GitHub before this time */
                 updated_before?: string | null;
+                /** @description Only items of repositories with at least this many stars */
+                min_stars?: number | null;
             };
             header?: never;
             path?: never;
@@ -582,6 +584,8 @@ export interface operations {
                 updated_after?: string | null;
                 /** @description Only items whose files last changed on GitHub before this time */
                 updated_before?: string | null;
+                /** @description Only items of repositories with at least this many stars */
+                min_stars?: number | null;
             };
             header?: never;
             path?: never;
@@ -717,6 +721,8 @@ export interface operations {
                 updated_after?: string | null;
                 /** @description Only items whose files last changed on GitHub before this time */
                 updated_before?: string | null;
+                /** @description Only items of repositories with at least this many stars */
+                min_stars?: number | null;
             };
             header?: never;
             path?: never;

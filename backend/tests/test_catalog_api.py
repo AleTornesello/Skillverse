@@ -28,6 +28,7 @@ def item(
     family: ModelFamily = ModelFamily.CLAUDE,
     age_days: int = 0,
     activity_days: int | None = None,
+    stars: int = 0,
 ) -> CatalogItemDocument:
     path = f"items/{name}.md"
     indexed_at = NOW - timedelta(days=age_days)
@@ -47,6 +48,7 @@ def item(
         html_url=f"https://github.com/{repo}/blob/sha1/{path}",
         content_hash=name,
         model_families=[family],
+        repo_stars=stars,
         last_activity_at=None if activity_days is None else NOW - timedelta(days=activity_days),
         indexed_at=indexed_at,
         created_at=indexed_at,
@@ -61,7 +63,7 @@ async def data() -> tuple[dict[ItemKind, FakeItemRepository], FakeSourceReposito
         item("zeta-tester", activity_days=10),
         item("alpha-tester", age_days=3, activity_days=400),
         item("bug-hunter", category="bug-hunting", family=ModelFamily.GPT, activity_days=20),
-        item("other-repo-qa", repo="other/repo"),
+        item("other-repo-qa", repo="other/repo", stars=500),
     ]:
         await items[ItemKind.AGENT].upsert(doc)
     await items[ItemKind.SKILL].upsert(item("pdf", category="documents"))
@@ -214,6 +216,25 @@ def test_list_agents_filter_by_last_update(api: TestClient) -> None:
 
     assert names(recent.json()) == ["bug-hunter", "zeta-tester"]
     assert names(outdated.json()) == ["alpha-tester"]
+
+
+def test_list_agents_filter_by_min_stars(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"min_stars": 100})
+
+    assert names(response.json()) == ["other-repo-qa"]
+
+
+def test_categories_filter_by_min_stars(api: TestClient) -> None:
+    response = api.get("/api/v1/categories", params={"kind": "agent", "min_stars": 100})
+
+    assert response.json()["items"] == [{"slug": "qa", "name": "QA", "count": 1}]
+
+
+def test_list_agents_rejects_negative_min_stars(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"min_stars": -1})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
 
 
 def test_list_agents_rejects_invalid_date(api: TestClient) -> None:

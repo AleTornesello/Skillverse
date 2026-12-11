@@ -49,6 +49,8 @@ class ItemFilter:
     # Bounds on `last_activity_at`; items whose date is unknown never match a bound.
     updated_after: datetime | None = None
     updated_before: datetime | None = None
+    # Only items of repositories with at least this many GitHub stars.
+    min_stars: int | None = None
     q: str | None = None
 
     def to_query(self) -> MongoDocument:
@@ -73,6 +75,8 @@ class ItemFilter:
             activity["$lt"] = self.updated_before
         if activity:
             query["last_activity_at"] = activity
+        if self.min_stars:
+            query["repo_stars"] = {"$gte": self.min_stars}
         if self.q:
             query["$text"] = {"$search": self.q}
         return query
@@ -266,6 +270,14 @@ class ItemRepository:
             (str(doc["_id"]), str(doc["name"]), str(doc.get("category", "")))
             async for doc in cursor
         ]
+
+    async def set_repo_stars(self, repo_full_name: str, stars: int) -> int:
+        """Copy a repository's star count onto all of its items."""
+        result = await self._collection.update_many(
+            {"repo_full_name": repo_full_name, "repo_stars": {"$ne": stars}},
+            {"$set": {"repo_stars": stars}},
+        )
+        return result.modified_count
 
     async def set_category(self, item_ids: list[str], category: str) -> int:
         object_ids = [oid for oid in map(_parse_object_id, item_ids) if oid is not None]

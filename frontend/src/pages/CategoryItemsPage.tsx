@@ -13,8 +13,6 @@ import { categoryLabel, KIND_LABELS, kindFromPath, PATH_BY_KIND } from '../lib/c
 import { effectiveSort, filtersQuery, hasCriteria, toQueryFilters } from '../lib/filters'
 
 const PAGE_SIZE = 24
-/** Items of one repository before others get a turn, so a large repository can't fill a page. */
-const PER_REPO = 2
 
 /** Third step of browsing: pick an agent or skill within a category. */
 export function CategoryItemsPage() {
@@ -29,8 +27,7 @@ export function CategoryItemsPage() {
     sort,
     page,
     pageSize: PAGE_SIZE,
-    // Spreading only suits the default name order: it would reshuffle a ranking or a date order.
-    perRepo: sort === 'name' ? PER_REPO : undefined,
+    perRepo: filters.perRepo,
   })
 
   if (kind === undefined) return <Navigate to="/" replace />

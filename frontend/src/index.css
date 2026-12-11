@@ -172,15 +172,6 @@
   gap: var(--space-3);
 }
 
-.api-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
-
 .kind-section {
   width: 100%;
   max-width: 56rem;

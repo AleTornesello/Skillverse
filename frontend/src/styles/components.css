@@ -397,21 +397,3 @@
   text-align: left;
   font-size: var(--text-sm);
 }
-
-/* Status dot */
-.status-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--color-neutral);
-}
-
-.status-dot[data-state='online'] {
-  background: var(--color-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 25%, transparent);
-}
-
-.status-dot[data-state='offline'] {
-  background: var(--color-danger);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 25%, transparent);
-}

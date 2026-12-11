@@ -118,7 +118,7 @@ describe('CategoryItemsPage', () => {
   })
 
   it('sends unknown kinds back home', async () => {
-    mockApi({ '/api/v1/health': () => Response.json({ status: 'ok' }) })
+    mockApi({})
     const router = renderRoute('/widgets/categories/qa')
 
     expect(await screen.findByRole('heading', { name: 'Welcome to Skillverse' })).toBeVisible()

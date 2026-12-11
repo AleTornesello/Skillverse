@@ -59,7 +59,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         # Clean-up of repositories left without items.
         IndexModel([("skills_count", ASCENDING), ("agents_count", ASCENDING)]),
     ],
-    collections.INDEX_JOBS: [IndexModel([("started_at", DESCENDING)])],
+    collections.INDEX_JOBS: [
+        IndexModel([("started_at", DESCENDING)]),
+        # Last finished scan (shown in the web app's top bar).
+        IndexModel([("status", ASCENDING), ("finished_at", DESCENDING)]),
+    ],
 }
 
 

@@ -21,6 +21,8 @@ from app.models.catalog import (
     RepositoryDocument,
     Tool,
 )
+from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
@@ -289,3 +291,60 @@ async def test_applied_migrations_are_recorded_once(db: AsyncDatabase[MongoDocum
     await store.mark_applied("0001_a", applied_at=NOW + timedelta(days=1))
 
     assert await store.applied_names() == {"0001_a"}
+
+
+async def test_last_finished_index_job_skips_failed_and_running(
+    db: AsyncDatabase[MongoDocument],
+) -> None:
+    jobs = IndexJobRepository(db)
+    wanted = [IndexJobStatus.SUCCEEDED, IndexJobStatus.PARTIAL]
+    assert await jobs.find_last_finished(wanted) is None
+
+    for hours, status in [(1, IndexJobStatus.SUCCEEDED), (2, IndexJobStatus.PARTIAL)]:
+        started = NOW + timedelta(hours=hours)
+        job_id = await jobs.create(
+            IndexJobDocument(
+                status=IndexJobStatus.RUNNING,
+                queries=[],
+                stats=IndexJobStats(),
+                started_at=started,
+                created_at=started,
+                updated_at=started,
+            )
+        )
+        await jobs.finish(
+            job_id,
+            status=status,
+            stats=IndexJobStats(),
+            error=None,
+            finished_at=started + timedelta(minutes=5),
+        )
+    failed_at = NOW + timedelta(hours=3)
+    await jobs.create(
+        IndexJobDocument(
+            status=IndexJobStatus.FAILED,
+            queries=[],
+            stats=IndexJobStats(),
+            started_at=failed_at,
+            finished_at=failed_at,
+            created_at=failed_at,
+            updated_at=failed_at,
+        )
+    )
+    running_at = NOW + timedelta(hours=4)
+    await jobs.create(
+        IndexJobDocument(
+            status=IndexJobStatus.RUNNING,
+            queries=[],
+            stats=IndexJobStats(),
+            started_at=running_at,
+            created_at=running_at,
+            updated_at=running_at,
+        )
+    )
+
+    last = await jobs.find_last_finished(wanted)
+
+    assert last is not None
+    assert last.status is IndexJobStatus.PARTIAL
+    assert last.finished_at == NOW + timedelta(hours=2, minutes=5)

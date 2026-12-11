@@ -1,7 +1,5 @@
 import { Link } from 'react-router'
 
-import { ApiStatus } from '../components/ApiStatus'
-
 export function HomePage() {
   return (
     <main className="home">
@@ -24,7 +22,6 @@ export function HomePage() {
             Browse skills
           </Link>
         </div>
-        <ApiStatus />
       </section>
       <section className="kind-section" aria-labelledby="kind-picker-title">
         <h2 id="kind-picker-title" className="visually-hidden">

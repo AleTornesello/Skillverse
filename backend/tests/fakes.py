@@ -20,7 +20,7 @@ from app.models.catalog import (
     RepositoryRead,
     Tool,
 )
-from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.models.index_job import IndexJobDocument, IndexJobRead, IndexJobStats, IndexJobStatus
 from app.repositories.items import (
     FileActivity,
     ItemFilter,
@@ -270,3 +270,10 @@ class FakeIndexJobRepository:
         self.jobs[job_id] = self.jobs[job_id].model_copy(
             update={"status": status, "stats": stats, "error": error, "finished_at": finished_at}
         )
+
+    async def find_last_finished(self, statuses: list[IndexJobStatus]) -> IndexJobRead | None:
+        finished = [job for job in self.jobs.values() if job.status in statuses and job.finished_at]
+        if not finished:
+            return None
+        last = max(finished, key=lambda job: job.finished_at or _NO_DATE)
+        return IndexJobRead.model_validate(last.model_dump())

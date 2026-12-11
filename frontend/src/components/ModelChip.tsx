@@ -23,11 +23,13 @@ interface ModelChipProps {
   /** Show the family name next to the logo; otherwise the chip is the logo alone. */
   labelled?: boolean
   model?: string | null
+  /** Name to show instead of the family's, such as the tool the chip stands for too. */
+  label?: string
 }
 
 /** A colored chip with the logo of the AI model family an item is made for. */
-export function ModelChip({ family, labelled = false, model }: Readonly<ModelChipProps>) {
-  const name = MODEL_FAMILY_LABELS[family]
+export function ModelChip({ family, labelled = false, model, label }: Readonly<ModelChipProps>) {
+  const name = label ?? MODEL_FAMILY_LABELS[family]
   const description = model && family !== 'unknown' ? `${name} · ${model}` : name
   if (!labelled) {
     return (

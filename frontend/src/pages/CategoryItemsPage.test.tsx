@@ -13,8 +13,7 @@ describe('CategoryItemsPage', () => {
     const link = await screen.findByRole('link', { name: 'bug-hunter' })
     expect(link).toHaveAttribute('href', '/repositories/acme/tools?kind=agent&item=a1')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bug hunting agents')
-    expect(screen.getByText('Claude · sonnet')).toBeVisible()
-    expect(screen.getByText('Claude Code')).toBeVisible()
+    expect(screen.getByText('Claude Code · sonnet')).toBeVisible()
     const url = requests[0]
     expect(url?.searchParams.get('category')).toBe('bug-hunting')
   })

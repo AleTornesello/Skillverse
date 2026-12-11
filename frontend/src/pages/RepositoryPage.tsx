@@ -1,3 +1,4 @@
+import { useId, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import {
@@ -12,6 +13,7 @@ import { QueryState } from '../components/QueryState'
 import { KIND_LABELS } from '../lib/catalog'
 import { ItemDetail } from '../features/repository/ItemDetail'
 import { RepositoryItemsNav } from '../features/repository/RepositoryItemsNav'
+import { RepositoryItemsToggle } from '../features/repository/RepositoryItemsToggle'
 import {
   RepositoryItemsSkeleton,
   RepositoryPageSkeleton,
@@ -36,6 +38,9 @@ export function RepositoryPage() {
   const kind = requestedKind ?? fallbackKind
   const items = useRepositoryItems(fullName, kind)
   const selectedId = searchParams.get('item') ?? items.data?.items[0]?.id
+  // Narrow screens stack the list above the item, so it starts collapsed to keep the item in view.
+  const [listOpen, setListOpen] = useState(false)
+  const listId = useId()
 
   return (
     <main className="page">
@@ -95,16 +100,32 @@ export function RepositoryPage() {
             >
               <div className="repo-layout">
                 <aside>
-                  <RepositoryItemsNav
-                    items={items.data?.items ?? []}
-                    selectedId={selectedId}
-                    label={`${KIND_LABELS[kind].plural} in this project`}
+                  <RepositoryItemsToggle
+                    open={listOpen}
+                    label={`${KIND_LABELS[kind].plural} in this project (${String(items.data?.total ?? 0)})`}
+                    controls={listId}
+                    onToggle={() => {
+                      setListOpen((open) => !open)
+                    }}
                   />
-                  {items.data && items.data.total > MAX_PAGE_SIZE && (
-                    <p className="state state--inline">
-                      Showing the first {MAX_PAGE_SIZE} of {items.data.total}.
-                    </p>
-                  )}
+                  <div
+                    id={listId}
+                    className={listOpen ? 'repo-list' : 'repo-list repo-list--collapsed'}
+                  >
+                    <RepositoryItemsNav
+                      items={items.data?.items ?? []}
+                      selectedId={selectedId}
+                      label={`${KIND_LABELS[kind].plural} in this project`}
+                      onSelect={() => {
+                        setListOpen(false)
+                      }}
+                    />
+                    {items.data && items.data.total > MAX_PAGE_SIZE && (
+                      <p className="state state--inline">
+                        Showing the first {MAX_PAGE_SIZE} of {items.data.total}.
+                      </p>
+                    )}
+                  </div>
                 </aside>
                 <div>{selectedId && <ItemDetail kind={kind} id={selectedId} />}</div>
               </div>

@@ -7,9 +7,11 @@ from starlette.exceptions import HTTPException
 
 from app.core.errors import (
     DomainError,
+    DownloadTooLargeError,
     NotFoundError,
     ScanFailedError,
     ScanNotConfiguredError,
+    SourceUnavailableError,
     UnauthorizedError,
 )
 from app.models.errors import ErrorDetail, ErrorResponse
@@ -19,6 +21,8 @@ _DOMAIN_STATUS: dict[type[DomainError], int] = {
     UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
     ScanFailedError: status.HTTP_502_BAD_GATEWAY,
     ScanNotConfiguredError: status.HTTP_503_SERVICE_UNAVAILABLE,
+    DownloadTooLargeError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    SourceUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 _HTTP_CODES: dict[int, str] = {

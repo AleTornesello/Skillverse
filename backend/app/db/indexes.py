@@ -41,6 +41,9 @@ def _item_indexes() -> list[IndexModel]:
             [("is_primary", ASCENDING), ("category", ASCENDING), ("last_activity_at", DESCENDING)]
         ),
         IndexModel([("is_primary", ASCENDING), ("last_activity_at", DESCENDING)]),
+        # "Minimum stars" filter, within a category or across all of them.
+        IndexModel([("is_primary", ASCENDING), ("category", ASCENDING), ("repo_stars", ASCENDING)]),
+        IndexModel([("is_primary", ASCENDING), ("repo_stars", ASCENDING)]),
         # Full-text search.
         IndexModel(
             [("name", TEXT), ("description", TEXT), ("tags", TEXT)],

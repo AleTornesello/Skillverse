@@ -169,6 +169,10 @@ async def test_find_filters_by_repository_and_activity(db: AsyncDatabase[MongoDo
     rows, _ = await repo.category_counts(ItemFilter(repository="acme"), skip=0, limit=10)
     assert rows == [("qa", 2)]
 
+    assert await repo.set_repo_stars("acme/tools", 120) == 1
+    assert await repo.set_repo_stars("acme/tools", 120) == 0
+    assert await names(ItemFilter(min_stars=100)) == ["a"]
+
 
 async def test_list_names_and_set_category(db: AsyncDatabase[MongoDocument]) -> None:
     repo = ItemRepository(db, ItemKind.SKILL)

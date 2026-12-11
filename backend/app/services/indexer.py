@@ -41,10 +41,15 @@ class IndexerOptions:
     search_max_pages: int
     max_repositories: int
     max_file_bytes: int
-    # Wall-clock seconds after which the scan stops starting new repositories and ends as
-    # partial. Lets the scan finish cleanly inside a serverless function's time limit; the next
-    # run skips the repositories that did not change. `None` means no limit.
+    # Wall-clock seconds after which the scan stops (between repositories, or between the files
+    # of a large one) and ends as partial. Lets the scan finish cleanly inside a serverless
+    # function's time limit; the next run skips the repositories that did not change. `None`
+    # means no limit.
     time_budget_seconds: float | None = None
+
+
+class _TimeBudgetExhaustedError(Exception):
+    """The time budget ran out in the middle of a repository."""
 
 
 @dataclass(frozen=True)
@@ -102,7 +107,13 @@ class IndexerService:
                     logger.warning("scan stopped by time budget")
                     break
                 try:
-                    result = await self.index_repository(full_name, force=force)
+                    result = await self.index_repository(
+                        full_name, force=force, started_at=started_at
+                    )
+                except _TimeBudgetExhaustedError:
+                    status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
+                    logger.warning("scan stopped by time budget", extra={"repository": full_name})
+                    break
                 except GitHubRateLimitError:
                     raise
                 except GitHubError as exc:
@@ -190,7 +201,11 @@ class IndexerService:
             if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
                 return
 
-    async def index_repository(self, full_name: str, *, force: bool = False) -> RepositoryResult:
+    async def index_repository(
+        self, full_name: str, *, force: bool = False, started_at: datetime | None = None
+    ) -> RepositoryResult:
+        """Index one repository; with `started_at`, stop between files once the scan's time
+        budget is spent, as a large repository can outlast the host's time limit."""
         repo = await self._github.get_repository(full_name)
         if repo.private:
             return RepositoryResult(unchanged=True)
@@ -224,6 +239,8 @@ class IndexerService:
             candidate = self._select(full_name, entry)
             if candidate is None:
                 continue
+            if started_at is not None and self._budget_exhausted(started_at):
+                raise _TimeBudgetExhaustedError
             text = await self._github.get_file_text(full_name, entry.path, commit_sha)
             fields = parse_definition(entry.path, text[: self._options.max_file_bytes], candidate)
             if fields is None:

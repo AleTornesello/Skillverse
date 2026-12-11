@@ -263,7 +263,7 @@ async def test_time_budget_ends_the_scan_as_partial(world: World) -> None:
         # Every reading of the clock moves time forward by one minute.
         return NOW + timedelta(minutes=next(ticks))
 
-    status = await world.indexer(clock=clock, time_budget_seconds=90).run()
+    status = await world.indexer(clock=clock, time_budget_seconds=200).run()
 
     assert status is IndexJobStatus.PARTIAL
     job = world.jobs.jobs["1"]
@@ -486,3 +486,24 @@ async def test_repository_cut_short_keeps_its_page_and_is_indexed_again(world: W
     repository = await world.repositories.get("acme/tools")
     assert repository is not None
     assert (repository.commit_sha, repository.skills_count) == ("sha1", 2)
+
+
+@respx.mock
+async def test_time_budget_stops_a_large_repository_between_files(world: World) -> None:
+    mock_search(("acme/tools", False))
+    files = {f"skills/s{n}/SKILL.md": SKILL.replace("pdf", f"s{n}") for n in range(5)}
+    mock_repository("acme/tools", "sha1", files)
+    ticks = iter(range(100))
+
+    def clock() -> datetime:
+        # Every reading of the clock moves time forward by one minute.
+        return NOW + timedelta(minutes=next(ticks))
+
+    status = await world.indexer(clock=clock, time_budget_seconds=5 * 60).run()
+
+    assert status is IndexJobStatus.PARTIAL
+    assert world.jobs.jobs["1"].error == "time budget exhausted"
+    assert 0 < len(world.items[ItemKind.SKILL].documents) < len(files)
+    repository = await world.repositories.get("acme/tools")
+    assert repository is not None
+    assert repository.commit_sha == ""

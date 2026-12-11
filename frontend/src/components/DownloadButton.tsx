@@ -8,7 +8,14 @@ interface DownloadButtonProps {
   name: string
 }
 
-/** Downloads a skill (as a zip of its folder) or an agent (its file), with errors shown inline. */
+const LABELS: Record<ItemKind, string> = {
+  skill: 'Download .zip',
+  agent: 'Download file',
+  workflow: 'Download .md',
+}
+
+/** Downloads a skill (as a zip of its folder), an agent or a workflow (its file), with errors
+ * shown inline. */
 export function DownloadButton({ kind, id, name }: Readonly<DownloadButtonProps>) {
   const download = useDownloadItem()
 
@@ -23,7 +30,7 @@ export function DownloadButton({ kind, id, name }: Readonly<DownloadButtonProps>
         disabled={download.isPending}
       >
         <DownloadIcon />
-        {download.isPending ? 'Preparing…' : kind === 'skill' ? 'Download .zip' : 'Download file'}
+        {download.isPending ? 'Preparing…' : LABELS[kind]}
       </button>
       {download.error && (
         <span className="download__error" role="alert">

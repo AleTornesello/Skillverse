@@ -8,6 +8,7 @@ import {
   rawUrl,
   shellQuote,
   skillInstallCommand,
+  workflowInstallOptions,
 } from './install'
 
 describe('shellQuote', () => {
@@ -105,5 +106,21 @@ describe('agentInstallOptions', () => {
 
   it('offers nothing for a file outside any tool folder', () => {
     expect(agentInstallOptions(detail({ path: 'docs/agents/x.md', tool: 'unknown' }))).toEqual([])
+  })
+})
+
+describe('workflowInstallOptions', () => {
+  it('adds the workflow with gh aw, pinned to the indexed commit', () => {
+    const options = workflowInstallOptions({
+      repo_full_name: 'acme/tools',
+      path: '.github/workflows/issue-triage.md',
+      commit_sha: 'abc',
+      html_url: 'https://github.com/acme/tools/blob/abc/.github/workflows/issue-triage.md',
+    })
+
+    expect(options.map((option) => (option.type === 'command' ? option.command : ''))).toEqual([
+      'gh aw add acme/tools/.github/workflows/issue-triage.md@abc',
+      'gh aw add-wizard https://github.com/acme/tools/blob/abc/.github/workflows/issue-triage.md',
+    ])
   })
 })

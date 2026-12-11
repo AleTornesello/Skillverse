@@ -86,6 +86,12 @@ class FakeItemRepository:
         elif sort is ItemSort.UPDATED:
             # Unknown dates last, like MongoDB sorts nulls in a descending sort.
             ids.sort(key=lambda i: self.documents[i].last_activity_at or _NO_DATE, reverse=True)
+        elif sort in (ItemSort.STARS_DESC, ItemSort.STARS_ASC):
+            # Newest first on equal stars (unknown dates last), then the stars, both stable.
+            ids.sort(key=lambda i: self.documents[i].last_activity_at or _NO_DATE, reverse=True)
+            ids.sort(
+                key=lambda i: self.documents[i].repo_stars, reverse=sort is ItemSort.STARS_DESC
+            )
         else:
             ids.sort(key=lambda i: self.documents[i].name)
         if per_repo is not None:

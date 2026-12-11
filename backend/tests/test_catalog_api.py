@@ -218,6 +218,22 @@ def test_list_agents_filter_by_last_update(api: TestClient) -> None:
     assert names(outdated.json()) == ["alpha-tester"]
 
 
+def test_list_agents_sorted_by_popularity(api: TestClient) -> None:
+    most = api.get("/api/v1/agents", params={"sort": "stars_desc"})
+    least = api.get("/api/v1/agents", params={"sort": "stars_asc"})
+
+    # By stars; on equal stars the most recently updated first, both ways.
+    assert names(most.json()) == ["other-repo-qa", "zeta-tester", "bug-hunter", "alpha-tester"]
+    assert names(least.json()) == ["zeta-tester", "bug-hunter", "alpha-tester", "other-repo-qa"]
+
+
+def test_list_agents_rejects_unknown_sort(api: TestClient) -> None:
+    response = api.get("/api/v1/agents", params={"sort": "stars"})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
 def test_list_agents_filter_by_min_stars(api: TestClient) -> None:
     response = api.get("/api/v1/agents", params={"min_stars": 100})
 

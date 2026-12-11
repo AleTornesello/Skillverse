@@ -32,7 +32,7 @@ describe('CategoriesPage', () => {
     const link = await screen.findByRole('link', { name: /Bug hunting\s*3 Agents/ })
     expect(link).toHaveAttribute('href', '/agents/categories/bug-hunting')
     expect(screen.getByRole('link', { name: /QA\s*1 Agent$/ })).toBeVisible()
-    const url = requests[0]
+    const url = requests.find((u) => u.pathname === '/api/v1/categories')
     expect(url?.searchParams.get('kind')).toBe('agent')
   })
 
@@ -110,7 +110,7 @@ describe('CategoriesPage', () => {
     expect(trigger).toHaveTextContent('3 filters applied')
     const panel = screen.getByLabelText('Advanced filters')
     expect(panel).not.toBeVisible()
-    const url = requests[0]
+    const url = requests.find((u) => u.pathname === '/api/v1/categories')
     expect(url?.searchParams.get('model_family')).toBe('claude')
     expect(url?.searchParams.get('repository')).toBe('acme')
     expect(url?.searchParams.get('updated_before')).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00/)

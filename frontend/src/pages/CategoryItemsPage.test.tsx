@@ -14,7 +14,7 @@ describe('CategoryItemsPage', () => {
     expect(link).toHaveAttribute('href', '/repositories/acme/tools?kind=agent&item=a1')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bug hunting agents')
     expect(screen.getByText('Claude Code · sonnet')).toBeVisible()
-    const url = requests[0]
+    const url = requests.find((u) => u.pathname === '/api/v1/agents')
     expect(url?.searchParams.get('category')).toBe('bug-hunting')
   })
 
@@ -23,7 +23,9 @@ describe('CategoryItemsPage', () => {
     renderRoute('/agents/categories/bug-hunting')
 
     await screen.findByRole('link', { name: 'bug-hunter' })
-    expect(requests[0]?.searchParams.get('per_repo')).toBe('2')
+    expect(
+      requests.find((url) => url.pathname === '/api/v1/agents')?.searchParams.get('per_repo'),
+    ).toBe('2')
   })
 
   it('pages through the results', async () => {

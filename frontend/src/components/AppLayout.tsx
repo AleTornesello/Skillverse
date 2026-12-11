@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router'
 
 import { BrandMark } from './BrandMark'
+import { LastScan } from './LastScan'
 import { ThemeToggle } from './ThemeToggle'
 
 export function AppLayout() {
@@ -17,6 +18,7 @@ export function AppLayout() {
             <NavLink to="/agents">Agents</NavLink>
             <NavLink to="/skills">Skills</NavLink>
           </nav>
+          <LastScan />
           <ThemeToggle />
         </div>
       </header>

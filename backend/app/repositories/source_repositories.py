@@ -35,16 +35,44 @@ class SourceRepositoryRepository:
             return None
         return str(document["commit_sha"]), [str(q) for q in document.get("scan_queries", [])]
 
-    async def update_counts(self, full_name: str, *, skills: int, agents: int) -> None:
+    async def update_counts(
+        self, full_name: str, *, skills: int, agents: int, workflows: int
+    ) -> None:
         await self._collection.update_one(
             {"full_name": full_name},
-            {"$set": {"skills_count": skills, "agents_count": agents}},
+            {
+                "$set": {
+                    "skills_count": skills,
+                    "agents_count": agents,
+                    "workflows_count": workflows,
+                }
+            },
         )
 
+    async def fill_missing_workflow_counts(self) -> int:
+        """Set `workflows_count` to 0 on repositories stored before workflows were indexed."""
+        result = await self._collection.update_many(
+            {"workflows_count": {"$exists": False}}, {"$set": {"workflows_count": 0}}
+        )
+        return result.modified_count
+
+    async def drop_index_if_exists(self, name: str) -> bool:
+        """Drop an index that is no longer defined in `app.db.indexes`."""
+        existing = {str(index["name"]) async for index in await self._collection.list_indexes()}
+        if name not in existing:
+            return False
+        await self._collection.drop_index(name)
+        return True
+
     async def delete_empty(self, full_names: list[str]) -> int:
-        """Remove the given repositories that no longer contain any skill or agent."""
+        """Remove the given repositories that no longer contain any skill, agent or workflow."""
         result = await self._collection.delete_many(
-            {"full_name": {"$in": full_names}, "skills_count": 0, "agents_count": 0}
+            {
+                "full_name": {"$in": full_names},
+                "skills_count": 0,
+                "agents_count": 0,
+                "workflows_count": 0,
+            }
         )
         return result.deleted_count
 

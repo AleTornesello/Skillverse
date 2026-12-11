@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field
 class ItemKind(StrEnum):
     SKILL = "skill"
     AGENT = "agent"
+    # A GitHub Agentic Workflow: a Markdown file with frontmatter in `.github/workflows/`.
+    WORKFLOW = "workflow"
 
 
 class Tool(StrEnum):
@@ -167,6 +169,8 @@ class RepositoryDocument(RepositoryFields):
     scan_queries: list[str] = Field(default_factory=list)
     skills_count: int
     agents_count: int
+    # Missing on documents written before workflows were indexed (set by migration 0008).
+    workflows_count: int = 0
     indexed_at: datetime
     created_at: datetime
     updated_at: datetime
@@ -176,6 +180,7 @@ class RepositoryRead(RepositoryFields):
     commit_sha: str
     skills_count: int
     agents_count: int
+    workflows_count: int = 0
     indexed_at: datetime
 
 

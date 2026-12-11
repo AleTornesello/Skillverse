@@ -26,6 +26,7 @@ from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
+from tests.test_migrations import _load_migration
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 TEST_DB = "skillverse_test"
@@ -231,10 +232,34 @@ async def test_repository_index_state_and_empty_cleanup(
     assert await repos.get_index_state("acme/missing") is None
     assert await repos.missing(["acme/tools", "acme/missing"]) == ["acme/missing"]
 
-    await repos.update_counts("acme/tools", skills=0, agents=0)
+    await repos.update_counts("acme/tools", skills=0, agents=0, workflows=1)
+    assert await repos.delete_empty(["acme/tools"]) == 0
+    assert (await repos.get("acme/tools")).workflows_count == 1  # type: ignore[union-attr]
+
+    await repos.update_counts("acme/tools", skills=0, agents=0, workflows=0)
     assert await repos.delete_empty(["acme/other"]) == 0
     assert await repos.delete_empty(["acme/tools"]) == 1
     assert await repos.get("acme/tools") is None
+
+
+async def test_workflow_counts_migration(db: AsyncDatabase[MongoDocument]) -> None:
+    """Repositories stored before workflows existed get a count of 0, so they can be pruned."""
+    migration = _load_migration("0008_add_workflow_counts")
+    await db["repositories"].insert_one(
+        {"full_name": "acme/old", "skills_count": 0, "agents_count": 0}
+    )
+    await db["repositories"].create_index(
+        [("skills_count", 1), ("agents_count", 1)], name=migration.OLD_COUNTS_INDEX
+    )
+
+    await migration.migrate(db)
+    await migration.migrate(db)  # idempotent
+
+    document = await db["repositories"].find_one({"full_name": "acme/old"})
+    assert document is not None and document["workflows_count"] == 0
+    names = {index["name"] async for index in await db["repositories"].list_indexes()}
+    assert migration.OLD_COUNTS_INDEX not in names
+    assert await SourceRepositoryRepository(db).delete_empty(["acme/old"]) == 1
 
 
 async def test_grouping_round_trip(db: AsyncDatabase[MongoDocument]) -> None:

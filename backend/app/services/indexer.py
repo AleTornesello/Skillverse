@@ -169,6 +169,7 @@ class IndexerService:
                 full_name,
                 skills=await self._items[ItemKind.SKILL].count_for_repository(full_name),
                 agents=await self._items[ItemKind.AGENT].count_for_repository(full_name),
+                workflows=await self._items[ItemKind.WORKFLOW].count_for_repository(full_name),
             )
         if touched:
             # Only repositories whose counts were just refreshed: a repository cut short while
@@ -361,6 +362,7 @@ class IndexerService:
             commit_sha=commit_sha,
             skills_count=counts.get(ItemKind.SKILL, 0),
             agents_count=counts.get(ItemKind.AGENT, 0),
+            workflows_count=counts.get(ItemKind.WORKFLOW, 0),
             indexed_at=now,
             created_at=now,
             updated_at=now,

@@ -25,6 +25,16 @@ export function AppLayout() {
       <Outlet />
       <footer className="footer">
         <p>Skillverse indexes public GitHub repositories. Content belongs to its authors.</p>
+        <p>
+          Made with{' '}
+          <span role="img" aria-label="love">
+            🩷
+          </span>{' '}
+          by{' '}
+          <a href="https://github.com/AleTornesello" target="_blank" rel="noreferrer noopener">
+            Alessandro Tornesello
+          </a>
+        </p>
       </footer>
     </div>
   )

@@ -4,10 +4,6 @@ export function HomePage() {
   return (
     <main className="home">
       <section className="hero" aria-labelledby="hero-title">
-        <p className="pill">
-          <span className="pill__tag">Index</span>
-          Agents and skills from public GitHub repositories
-        </p>
         <h1 id="hero-title" className="hero__title">
           Welcome to <span className="text-gradient">Skillverse</span>
         </h1>

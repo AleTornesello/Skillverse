@@ -235,11 +235,11 @@ class FakeSourceRepositoryRepository:
                 update={"skills_count": skills, "agents_count": agents}
             )
 
-    async def delete_empty(self) -> int:
+    async def delete_empty(self, full_names: list[str]) -> int:
         empty = [
             name
             for name, doc in self.documents.items()
-            if doc.skills_count == 0 and doc.agents_count == 0
+            if name in full_names and doc.skills_count == 0 and doc.agents_count == 0
         ]
         for name in empty:
             del self.documents[name]

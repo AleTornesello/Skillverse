@@ -224,7 +224,8 @@ async def test_repository_index_state_and_empty_cleanup(
     assert await repos.get_index_state("acme/missing") is None
 
     await repos.update_counts("acme/tools", skills=0, agents=0)
-    assert await repos.delete_empty() == 1
+    assert await repos.delete_empty(["acme/other"]) == 0
+    assert await repos.delete_empty(["acme/tools"]) == 1
     assert await repos.get("acme/tools") is None
 
 

@@ -30,9 +30,11 @@ class SourceRepositoryRepository:
             {"$set": {"skills_count": skills, "agents_count": agents}},
         )
 
-    async def delete_empty(self) -> int:
-        """Remove repositories that no longer contain any skill or agent."""
-        result = await self._collection.delete_many({"skills_count": 0, "agents_count": 0})
+    async def delete_empty(self, full_names: list[str]) -> int:
+        """Remove the given repositories that no longer contain any skill or agent."""
+        result = await self._collection.delete_many(
+            {"full_name": {"$in": full_names}, "skills_count": 0, "agents_count": 0}
+        )
         return result.deleted_count
 
     async def upsert(self, document: RepositoryDocument) -> None:

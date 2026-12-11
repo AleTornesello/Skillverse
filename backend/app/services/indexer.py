@@ -156,7 +156,9 @@ class IndexerService:
                 agents=await self._items[ItemKind.AGENT].count_for_repository(full_name),
             )
         if touched:
-            await self._repositories.delete_empty()
+            # Only repositories whose counts were just refreshed: a repository cut short while
+            # its items were written may still hold its counts from before.
+            await self._repositories.delete_empty(sorted(touched))
             logger.info("pruned items outside the scan queries", extra={"removed": removed})
         return removed
 

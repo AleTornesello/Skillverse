@@ -54,6 +54,15 @@ export const HOME_META: PageMeta = {
   path: '/',
 }
 
+export const STATS_META: PageMeta = {
+  title: 'Platform stats',
+  description: plainDescription(
+    'How many AI agents, skills and agentic workflows Skillverse indexes from GitHub: top ' +
+      'categories, models, tools, languages and the most starred repositories.',
+  ),
+  path: '/stats',
+}
+
 export function kindMeta(kind: ItemKind): PageMeta {
   const { singular, plural } = KIND_LABELS[kind]
   return {

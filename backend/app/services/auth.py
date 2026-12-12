@@ -140,6 +140,11 @@ class AuthService:
         if token:
             await self._sessions.delete(hash_token(token))
 
+    async def delete_account(self, user_id: str) -> None:
+        """Erase the account and end all of its sessions (GDPR right to erasure)."""
+        await self._sessions.delete_for_user(user_id)
+        await self._users.delete(user_id)
+
     # Username and password
 
     async def register(self, data: UserCreate) -> SignedIn:

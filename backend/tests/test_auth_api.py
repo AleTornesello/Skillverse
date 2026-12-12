@@ -313,3 +313,36 @@ def test_oauth_never_redirects_off_site(api: TestClient, next_path: str) -> None
     )
 
     assert response.headers["location"] == "/"
+
+
+def test_delete_account_erases_the_user_and_every_session(
+    settings: Settings, users: FakeUserRepository, provider: FakeProvider
+) -> None:
+    app = _app(settings, users, provider)
+    with (
+        TestClient(app) as first_device,
+        TestClient(app) as second_device,
+    ):
+        register(first_device)
+        second_device.post("/api/v1/auth/login", json={"username": "ada", "password": PASSWORD})
+        assert second_device.get("/api/v1/auth/me").status_code == 200
+
+        response = first_device.delete("/api/v1/auth/me")
+
+        assert response.status_code == 204
+        assert users.users == {}
+        assert first_device.get("/api/v1/auth/me").status_code == 401
+        assert second_device.get("/api/v1/auth/me").status_code == 401
+        login = first_device.post(
+            "/api/v1/auth/login", json={"username": "ada", "password": PASSWORD}
+        )
+        assert login.status_code == 401
+        # The username is free again.
+        assert register(first_device).status_code == 201
+
+
+def test_delete_account_requires_sign_in(api: TestClient) -> None:
+    response = api.delete("/api/v1/auth/me")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"

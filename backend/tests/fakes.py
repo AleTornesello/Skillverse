@@ -436,6 +436,9 @@ class FakeUserRepository:
         self.users[user_id] = user.model_copy(update=update)
         return self.users[user_id]
 
+    async def delete(self, user_id: str) -> None:
+        self.users.pop(user_id, None)
+
 
 class FakeSessionRepository:
     def __init__(self) -> None:
@@ -450,3 +453,6 @@ class FakeSessionRepository:
 
     async def delete(self, token_hash: str) -> None:
         self.sessions.pop(token_hash, None)
+
+    async def delete_for_user(self, user_id: str) -> None:
+        self.sessions = {k: v for k, v in self.sessions.items() if v.user_id != user_id}

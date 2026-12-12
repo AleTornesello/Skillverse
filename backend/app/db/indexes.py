@@ -102,6 +102,8 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("token_hash", ASCENDING)], unique=True),
         # Expired sessions are deleted by MongoDB.
         IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
+        # Account deletion ends all of the user's sessions.
+        IndexModel([("user_id", ASCENDING)]),
     ],
 }
 

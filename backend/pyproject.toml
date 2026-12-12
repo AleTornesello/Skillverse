@@ -13,6 +13,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "mutmut>=3.10.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
@@ -40,3 +41,23 @@ plugins = ["pydantic.mypy"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.mutmut]
+# Mutation testing (see README "Mutation testing"). Only pure business logic is mutated: routers,
+# models, config, the Mongo data layer and the HTTP clients are covered by other kinds of tests.
+source_paths = ["app/"]
+only_mutate = [
+    "app/services/*",
+    "app/integrations/github/parsers.py",
+    "app/integrations/github/query.py",
+]
+# Migration scripts are loaded from disk by app/services/migrations.py.
+also_copy = ["migrations/"]
+# Repository tests need a real MongoDB and only skip without one; leave them out of every run.
+# The Vercel and preview-image tests read files outside backend/, which mutmut does not copy, and
+# exercise no mutated code.
+pytest_add_cli_args = [
+    "--ignore=tests/test_repositories_mongo.py",
+    "-k",
+    "not test_vercel_ and not test_preview_image_",
+]

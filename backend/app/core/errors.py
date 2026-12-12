@@ -41,3 +41,23 @@ class SourceUnavailableError(DomainError):
     """GitHub could not serve the item's files (rate limited or failing)."""
 
     code = "source_unavailable"
+
+
+class ConflictError(DomainError):
+    """The request clashes with existing data (e.g. a username already in use)."""
+
+    code = "conflict"
+
+
+class UsernameTakenError(ConflictError):
+    code = "username_taken"
+
+
+class InvalidCredentialsError(UnauthorizedError):
+    code = "invalid_credentials"
+
+
+class OAuthError(DomainError):
+    """Sign-in with an OAuth provider failed (bad state, refused code, unreadable profile)."""
+
+    code = "oauth_failed"

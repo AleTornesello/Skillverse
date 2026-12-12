@@ -158,6 +158,14 @@ def test_kind_page(pages: TestClient) -> None:
     assert meta(html, "og:url") == f"{SITE}/skills"
 
 
+def test_stats_page(pages: TestClient) -> None:
+    html = pages.get("/stats").text
+
+    assert meta(html, "og:title") == "Platform stats"
+    assert "most starred repositories" in meta(html, "description")
+    assert meta(html, "og:url") == f"{SITE}/stats"
+
+
 def test_workflow_pages(pages: TestClient, data: Data) -> None:
     items, _ = data
     workflow_id = next(iter(items[ItemKind.WORKFLOW].documents))
@@ -210,6 +218,7 @@ def test_sitemap_lists_pages(pages: TestClient) -> None:
         f"{SITE}/skills/categories/documents",
         f"{SITE}/workflows",
         f"{SITE}/workflows/categories/issue-triage",
+        f"{SITE}/stats",
         f"{SITE}/repositories/acme/tools",
     ]
 

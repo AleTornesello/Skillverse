@@ -23,7 +23,13 @@ from pymongo.errors import PyMongoError
 from app.api.dependencies import CatalogServiceDep, SettingsDep
 from app.core.errors import NotFoundError
 from app.models.catalog import ItemKind
-from app.services.page_meta import KIND_PATHS, SITE_NAME, PageMeta, PageMetaService
+from app.services.page_meta import (
+    KIND_PATHS,
+    SITE_NAME,
+    STATS_PATH,
+    PageMeta,
+    PageMetaService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +182,10 @@ def create_pages_router(index_html: str | None) -> APIRouter:
 
     for kind in ItemKind:
         add_kind_routes(kind)
+
+    @router.get(STATS_PATH)
+    async def stats_page(base_url: SiteUrlDep, service: PageMetaServiceDep) -> HTMLResponse:
+        return page(service.stats(), base_url)
 
     @router.get("/repositories/{owner}/{name}")
     async def repository_page(

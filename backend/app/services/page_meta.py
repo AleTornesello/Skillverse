@@ -38,6 +38,8 @@ _KIND_TOOLS: dict[ItemKind, str] = {
     ItemKind.SKILL: "Claude Code, Copilot, Cursor and more",
     ItemKind.WORKFLOW: "GitHub Actions, with Copilot, Claude, Codex or Gemini",
 }
+# Path of the public stats page in the web app (keep in sync with the frontend router).
+STATS_PATH = "/stats"
 # WhatsApp shows two lines of description and search engines about 160 characters.
 _MAX_DESCRIPTION = 160
 _SITEMAP_CATEGORIES = 1000
@@ -82,6 +84,16 @@ class PageMetaService:
 
     def home(self) -> PageMeta:
         return PageMeta(title=SITE_TAGLINE, description=SITE_DESCRIPTION, path="/")
+
+    def stats(self) -> PageMeta:
+        return PageMeta(
+            title="Platform stats",
+            description=_plain(
+                "How many AI agents, skills and agentic workflows Skillverse indexes from GitHub: "
+                "top categories, models, tools, languages and the most starred repositories."
+            ),
+            path=STATS_PATH,
+        )
 
     def kind(self, kind: ItemKind) -> PageMeta:
         singular, plural = _KIND_LABELS[kind]
@@ -157,12 +169,13 @@ class PageMetaService:
         return None
 
     async def sitemap_paths(self) -> list[str]:
-        """Every page worth indexing: home, kind and category pages, and project pages."""
+        """Every page worth indexing: home, kind and category pages, stats and project pages."""
         paths = ["/"]
         for kind, segment in KIND_PATHS.items():
             paths.append(f"/{segment}")
             slugs = await self._catalog.category_slugs(kind, limit=_SITEMAP_CATEGORIES)
             paths.extend(f"/{segment}/categories/{slug}" for slug in slugs)
+        paths.append(STATS_PATH)
         names = await self._catalog.repository_names()
         paths.extend(f"/repositories/{name}" for name in sorted(names))
         return paths[:_SITEMAP_MAX_URLS]

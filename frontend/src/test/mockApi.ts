@@ -6,7 +6,7 @@ function requestUrl(input: RequestInfo | URL): string {
   return input
 }
 
-type Handler = (url: URL) => Response | Promise<Response>
+type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response>
 
 /**
  * Stubs `fetch`, routing each API call by path to a handler. Unknown paths return 404.
@@ -16,11 +16,11 @@ export function mockApi(handlers: Record<string, Handler>): URL[] {
   const requested: URL[] = []
   vi.stubGlobal(
     'fetch',
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(requestUrl(input), 'https://test')
       requested.push(url)
       const handler = handlers[url.pathname]
-      if (handler) return Promise.resolve(handler(url))
+      if (handler) return Promise.resolve(handler(url, init))
       return Promise.resolve(
         Response.json({ error: { code: 'not_found', message: 'Not Found' } }, { status: 404 }),
       )

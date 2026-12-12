@@ -1160,10 +1160,37 @@
 
 .category-tile {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-4);
   height: 100%;
   padding: var(--space-6);
+}
+
+.category-tile__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Colored glyph on a tinted tile; the hue comes from the component, the rest from the theme. */
+.category-icon {
+  --category-color: oklch(var(--category-lightness) var(--category-chroma) var(--category-hue, 0));
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--category-color) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--category-color) 15%, transparent);
+  color: var(--category-color);
+}
+
+.category-icon[data-neutral],
+.category-icon[data-category='uncategorized'] {
+  --category-color: var(--color-text-muted);
 }
 
 .category-tile__name {

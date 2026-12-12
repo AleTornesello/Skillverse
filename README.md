@@ -267,3 +267,40 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run
 npm run lint && npm run build && npm run test
 npm run gen:api   # regenerate API types (backend must be running on :8000)
 ```
+
+## Mutation testing
+
+Mutation testing makes small changes ("mutants") to the code, such as flipping a `<` or dropping a
+`not`, and reruns the tests against each one. A mutant the tests catch is *killed*; one they miss
+*survives* and points at behaviour no test checks. It is slow, so it is not part of the quality gates
+and no score is enforced yet.
+
+Only business logic is mutated:
+
+- **Backend** ([mutmut](https://github.com/boxed/mutmut)): `app/services/` and the GitHub
+  `parsers.py` / `query.py`. Configured under `[tool.mutmut]` in `backend/pyproject.toml`.
+  The MongoDB repository tests are left out.
+- **Frontend** ([Stryker](https://stryker-mutator.io/) with its Vitest runner): `src/lib/` (minus
+  data-only modules such as the logo maps) and hooks under `src/features/`. Configured in
+  `frontend/stryker.config.json`.
+
+```bash
+# backend/  (working copy goes to backend/mutants/, git-ignored)
+uv run mutmut run                 # takes a while; rerunning only retests what changed
+uv run mutmut results             # list surviving mutants
+uv run mutmut show <mutant-name>  # see the diff of one mutant
+uv run mutmut browse              # interactive browser of the results
+uv run mutmut run "app.services.grouping*"   # only mutants in one module
+
+# frontend/  (HTML report at reports/mutation/index.html, git-ignored)
+npm run test:mutation
+npx stryker run --mutate src/lib/filters.ts  # only one file
+```
+
+The **Mutation testing** GitHub Actions workflow runs both every night and on demand (Actions >
+Mutation testing > Run workflow, choosing backend, frontend or both). It never blocks a pull request;
+the score is shown in the run summary and the surviving mutants are attached as artifacts.
+
+Some surviving mutants are *equivalent*: they change nothing observable (for example a changed log
+message). Mark those rather than chasing 100%: in Python add `# pragma: no mutate` to the line, in
+TypeScript add a `// Stryker disable next-line <mutator>: <reason>` comment above it.

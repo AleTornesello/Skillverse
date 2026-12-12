@@ -162,6 +162,25 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Main programming language, with its logo on the left. */
+.language-chip__logo {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Tinted with the logo's color, like the model chips; --chip-color is set per language. */
+.language-chip--tinted {
+  border-color: color-mix(in srgb, var(--chip-color) 50%, transparent);
+  background: color-mix(in srgb, var(--chip-color) 16%, transparent);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.language-chip--tinted .language-chip__logo {
+  color: var(--chip-color);
+}
+
 /* Form controls */
 .field {
   display: inline-flex;

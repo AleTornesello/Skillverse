@@ -1,0 +1,107 @@
+# Mutation testing for backend business logic (mutmut) and frontend helpers (Stryker).
+# It is slow and only reports a score, so it runs nightly and on demand, never as a PR check.
+name: Mutation testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which part to mutate
+        type: choice
+        options: [both, backend, frontend]
+        default: both
+  schedule:
+    - cron: "0 3 * * *" # nightly, 03:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-testing
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    if: github.event_name == 'schedule' || inputs.target != 'frontend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Run mutmut
+        run: uv run mutmut run --max-children "$(nproc)"
+      - name: Report score
+        if: always()
+        run: |
+          uv run mutmut export-cicd-stats
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          s = json.load(open("mutants/mutmut-cicd-stats.json"))
+          # Mutants no test reaches ("no_tests") count as survivors, as in Stryker's score.
+          tested = s["killed"] + s["timeout"] + s["survived"] + s["no_tests"] + s["suspicious"]
+          score = 100 * (s["killed"] + s["timeout"]) / tested if tested else 0
+          print("## Backend mutation score (mutmut)\n")
+          print(f"**{score:.1f}%** of {tested} tested mutants killed\n")
+          print("| " + " | ".join(s) + " |")
+          print("|" + "---|" * len(s))
+          print("| " + " | ".join(str(v) for v in s.values()) + " |")
+          PY
+      - name: List surviving mutants
+        if: always()
+        run: uv run mutmut results > mutants/survivors.txt || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutmut-results
+          path: |
+            backend/mutants/mutmut-cicd-stats.json
+            backend/mutants/survivors.txt
+          if-no-files-found: ignore
+
+  frontend:
+    if: github.event_name == 'schedule' || inputs.target != 'backend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Run Stryker
+        run: npm run test:mutation
+      - name: Report score
+        if: always()
+        run: |
+          node --input-type=module - <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          import { readFileSync } from 'node:fs'
+          const report = JSON.parse(readFileSync('reports/mutation/mutation.json', 'utf8'))
+          const counts = {}
+          for (const file of Object.values(report.files))
+            for (const m of file.mutants) counts[m.status] = (counts[m.status] ?? 0) + 1
+          const killed = (counts.Killed ?? 0) + (counts.Timeout ?? 0)
+          const tested = killed + (counts.Survived ?? 0) + (counts.NoCoverage ?? 0)
+          const score = tested ? (100 * killed) / tested : 0
+          console.log('## Frontend mutation score (Stryker)\n')
+          console.log(`**${score.toFixed(1)}%** of ${tested} tested mutants killed\n`)
+          console.log('| ' + Object.keys(counts).join(' | ') + ' |')
+          console.log('|' + '---|'.repeat(Object.keys(counts).length))
+          console.log('| ' + Object.values(counts).join(' | ') + ' |')
+          JS
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: stryker-report
+          path: frontend/reports/mutation/
+          if-no-files-found: ignore

@@ -250,6 +250,18 @@
   font-weight: var(--weight-semibold);
 }
 
+/* Quiet text link under the kind picker; the stats page is secondary to browsing. */
+.home__stats-link {
+  margin: var(--space-8) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.home__stats-link a {
+  color: var(--color-link);
+}
+
 /* ---------- Stats ---------- */
 
 .page__lead {

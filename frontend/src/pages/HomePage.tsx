@@ -80,6 +80,9 @@ export function HomePage() {
             </span>
           </Link>
         </div>
+        <p className="home__stats-link">
+          Curious how big the catalog is? <Link to="/stats">See the platform stats</Link>
+        </p>
       </section>
     </main>
   )

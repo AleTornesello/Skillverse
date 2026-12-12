@@ -44,6 +44,19 @@ describe('HomePage', () => {
     expect(screen.getByRole('link', { name: 'Workflows' })).toHaveAttribute('href', '/workflows')
   })
 
+  it('links quietly to the platform stats', () => {
+    stubFetch(new Promise(() => undefined))
+    const router = renderRoute('/')
+
+    const link = within(screen.getByRole('main')).getByRole('link', {
+      name: 'See the platform stats',
+    })
+    expect(link).not.toHaveClass('btn')
+    fireEvent.click(link)
+
+    expect(router.state.location.pathname).toBe('/stats')
+  })
+
   it('credits the author in the footer', () => {
     stubFetch(new Promise(() => undefined))
     renderRoute('/')

@@ -18,5 +18,6 @@
   "htmlReporter": { "fileName": "reports/mutation/index.html" },
   "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
   "thresholds": { "high": 80, "low": 60, "break": null },
-  "tempDirName": ".stryker-tmp"
+  "tempDirName": ".stryker-tmp",
+  "ignoreStatic": true
 }

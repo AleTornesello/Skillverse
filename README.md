@@ -282,7 +282,8 @@ Only business logic is mutated:
   The MongoDB repository tests are left out.
 - **Frontend** ([Stryker](https://stryker-mutator.io/) with its Vitest runner): `src/lib/` (minus
   data-only modules such as the logo maps) and hooks under `src/features/`. Configured in
-  `frontend/stryker.config.json`.
+  `frontend/stryker.config.json`. Static mutants (module-level constants, which force the
+  whole suite to rerun) are skipped with `ignoreStatic` to keep runs around ten minutes.
 
 ```bash
 # backend/  (working copy goes to backend/mutants/, git-ignored)

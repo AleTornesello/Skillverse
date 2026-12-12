@@ -97,6 +97,99 @@
   background: var(--color-accent-soft);
 }
 
+/* Drop-down version of the main nav, for narrow screens (see the 56rem breakpoint). */
+.mobile-nav {
+  position: relative;
+  display: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-nav__button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.mobile-nav__button:hover,
+.mobile-nav__button[aria-expanded='true'] {
+  border-color: var(--color-accent);
+}
+
+.mobile-nav__chevron {
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-text-muted);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.mobile-nav__button[aria-expanded='true'] .mobile-nav__chevron {
+  transform: rotate(180deg);
+}
+
+.mobile-nav__panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 20;
+  min-width: 12rem;
+  padding: var(--space-2);
+  background: var(--color-surface-solid);
+  box-shadow: var(--shadow-md);
+}
+
+.mobile-nav__panel[hidden] {
+  display: none;
+}
+
+.mobile-nav__panel ul {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-nav__panel a {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.mobile-nav__panel a:hover,
+.mobile-nav__panel a.active {
+  color: var(--color-text);
+}
+
+.mobile-nav__panel a.active {
+  background: var(--color-accent-soft);
+}
+
+/* Below this width the inline links no longer fit next to the other top bar controls. */
+@media (max-width: 56rem) {
+  .topbar__nav {
+    display: none;
+  }
+
+  .mobile-nav {
+    display: block;
+  }
+}
+
 .last-scan {
   display: inline-flex;
   flex-shrink: 0;

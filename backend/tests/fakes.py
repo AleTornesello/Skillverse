@@ -8,6 +8,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.errors import ConflictError, UsernameTakenError
+from app.models.auth import SessionDocument, UserDocument
 from app.models.catalog import (
     CatalogItemDocument,
     CatalogItemRead,
@@ -31,6 +33,7 @@ from app.repositories.items import (
     StoredVariant,
 )
 from app.repositories.source_repositories import RepositoriesSummary
+from app.repositories.users import StoredUser
 from app.services.stats import week_start
 
 _NO_DATE = datetime.min.replace(tzinfo=UTC)
@@ -382,3 +385,68 @@ class FakeIndexJobRepository:
             return None
         last = max(finished, key=lambda job: job.finished_at or _NO_DATE)
         return IndexJobRead.model_validate(last.model_dump())
+
+
+class FakeUserRepository:
+    """Mirrors `UserRepository`, including its unique keys (username, provider identity)."""
+
+    def __init__(self) -> None:
+        self.users: dict[str, StoredUser] = {}
+
+    async def create(self, document: UserDocument) -> StoredUser:
+        for user in self.users.values():
+            if user.username_key == document.username_key:
+                raise UsernameTakenError("This username is already taken")
+            taken = {(i.provider, i.subject) for i in user.identities}
+            if any((i.provider, i.subject) in taken for i in document.identities):
+                raise ConflictError("This account is already linked to another user")
+        user_id = f"{len(self.users) + 1:024x}"
+        stored = StoredUser.model_validate({**document.model_dump(), "id": user_id})
+        self.users[user_id] = stored
+        return stored
+
+    async def get(self, user_id: str) -> StoredUser | None:
+        return self.users.get(user_id)
+
+    async def find_by_username(self, username: str) -> StoredUser | None:
+        return next((u for u in self.users.values() if u.username_key == username.lower()), None)
+
+    async def find_by_identity(self, provider: str, subject: str) -> StoredUser | None:
+        for user in self.users.values():
+            if any(i.provider == provider and i.subject == subject for i in user.identities):
+                return user
+        return None
+
+    async def record_login(
+        self,
+        user_id: str,
+        *,
+        at: datetime,
+        display_name: str | None = None,
+        avatar_url: str | None = None,
+    ) -> StoredUser | None:
+        user = self.users.get(user_id)
+        if user is None:
+            return None
+        update: dict[str, Any] = {"last_login_at": at, "updated_at": at}
+        if display_name is not None:
+            update["display_name"] = display_name
+        if avatar_url is not None:
+            update["avatar_url"] = avatar_url
+        self.users[user_id] = user.model_copy(update=update)
+        return self.users[user_id]
+
+
+class FakeSessionRepository:
+    def __init__(self) -> None:
+        self.sessions: dict[str, SessionDocument] = {}  # token hash -> session
+
+    async def create(self, document: SessionDocument) -> None:
+        self.sessions[document.token_hash] = document
+
+    async def find_active(self, token_hash: str, *, now: datetime) -> SessionDocument | None:
+        session = self.sessions.get(token_hash)
+        return session if session is not None and session.expires_at > now else None
+
+    async def delete(self, token_hash: str) -> None:
+        self.sessions.pop(token_hash, None)

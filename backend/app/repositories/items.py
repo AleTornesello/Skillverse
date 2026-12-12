@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -121,14 +121,33 @@ class CollectionStats:
     engines: dict[str | None, int]
     # Items whose files changed at or after each of the requested times, in the same order.
     updated_since: list[int]
+    # Items first indexed in each week (keyed by the Monday 00:00 UTC that starts it).
+    added_by_week: dict[datetime, int]
 
 
 def _counts(rows: list[MongoDocument]) -> dict[Any, int]:
     return {row["_id"]: int(row["count"]) for row in rows}
 
 
-def _group_count(field: str) -> MongoDocument:
+def _group_count(field: str | MongoDocument) -> MongoDocument:
     return {"$group": {"_id": field, "count": {"$sum": 1}}}
+
+
+# Groups documents by the week their `created_at` falls in (weeks start on Monday, UTC).
+WEEK_OF_CREATION: MongoDocument = {
+    "$dateTrunc": {"date": "$created_at", "unit": "week", "startOfWeek": "monday"}
+}
+
+
+def week_counts(rows: list[MongoDocument]) -> dict[datetime, int]:
+    """`{week start: count}` from `_group_count(WEEK_OF_CREATION)` rows (UTC, tz-aware)."""
+    counts: dict[datetime, int] = {}
+    for row in rows:
+        week = row["_id"]
+        if isinstance(week, datetime):
+            week = week if week.tzinfo else week.replace(tzinfo=UTC)
+            counts[week] = counts.get(week, 0) + int(row["count"])
+    return counts
 
 
 @dataclass(frozen=True)
@@ -278,6 +297,7 @@ class ItemRepository:
             "categories": [_group_count("$category")],
             "model_families": [{"$unwind": "$model_families"}, _group_count("$model_families")],
             "tools": [{"$unwind": "$tools"}, _group_count("$tools")],
+            "added": [_group_count(WEEK_OF_CREATION)],
         }
         if self._kind is ItemKind.WORKFLOW:
             facets["engines"] = [_group_count("$engine")]
@@ -288,6 +308,7 @@ class ItemRepository:
                     "category": 1,
                     "model_families": 1,
                     "last_activity_at": 1,
+                    "created_at": 1,
                     # Items stored before variants existed only have their own tool.
                     "tools": {"$setUnion": [{"$ifNull": ["$variants.tool", []]}, ["$tool"]]},
                     "engine": {"$ifNull": ["$workflow.engine", None]},
@@ -306,6 +327,7 @@ class ItemRepository:
             tools=_counts(facet.get("tools", [])),
             engines=_counts(facet.get("engines", [])),
             updated_since=[int(row.get(f"since_{i}", 0)) for i in range(len(updated_since))],
+            added_by_week=week_counts(facet.get("added", [])),
         )
 
     async def upsert(self, document: CatalogItemDocument) -> None:

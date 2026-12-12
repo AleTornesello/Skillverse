@@ -49,6 +49,18 @@ class ActivityStats(BaseModel):
     last_365_days: int = Field(ge=0)
 
 
+class GrowthPoint(BaseModel):
+    """Catalog size at the end of one week: items and repositories first indexed by then that
+    are still in the catalog (removed ones are not counted back)."""
+
+    # Monday 00:00 UTC that starts the week.
+    week_start: datetime
+    skills: int = Field(ge=0)
+    agents: int = Field(ge=0)
+    workflows: int = Field(ge=0)
+    repositories: int = Field(ge=0)
+
+
 class RepositoryStats(BaseModel):
     full_name: str
     stars: int = Field(ge=0)
@@ -74,6 +86,8 @@ class PlatformStatsRead(BaseModel):
     # Main programming language of the repositories, as GitHub detects it.
     languages: list[NamedCount]
     activity: ActivityStats
+    # Weekly, oldest first, up to the current week; empty when nothing is indexed.
+    growth: list[GrowthPoint]
     most_starred_repositories: list[RepositoryStats]
     largest_repositories: list[RepositoryStats]
     generated_at: datetime

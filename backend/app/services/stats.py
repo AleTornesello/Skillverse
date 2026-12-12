@@ -8,6 +8,7 @@ from app.models.catalog import UNCATEGORIZED, ItemKind, ModelFamily, Tool
 from app.models.stats import (
     ActivityStats,
     CategoryStats,
+    GrowthPoint,
     KindStats,
     ModelFamilyStats,
     NamedCount,
@@ -23,6 +24,9 @@ TOP_REPOSITORIES = 10
 TOP_LANGUAGES = 10
 # Windows of "updated on GitHub in the last N days", matching `ActivityStats`.
 _ACTIVITY_DAYS = (7, 30, 90, 365)
+# At most this many weeks of growth; anything older is counted in the first week shown.
+MAX_GROWTH_WEEKS = 520
+_WEEK = timedelta(weeks=1)
 # A workflow that names no engine runs on GitHub Copilot.
 _DEFAULT_ENGINE = "copilot"
 
@@ -36,6 +40,40 @@ def _known[E: StrEnum](enum: type[E], counts: dict[str, int]) -> dict[E, int]:
     """Counts keyed by enum member; values the enum no longer defines are left out."""
     members = {member.value: member for member in enum}
     return {members[key]: count for key, count in counts.items() if key in members}
+
+
+def week_start(moment: datetime) -> datetime:
+    """Monday 00:00 UTC of the week `moment` falls in."""
+    day = moment.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return day - timedelta(days=day.weekday())
+
+
+def growth(added: dict[ItemKind | None, dict[datetime, int]], now: datetime) -> list[GrowthPoint]:
+    """Cumulative weekly totals per kind (`None` = repositories), with no week left out."""
+    weeks = {week for counts in added.values() for week in counts}
+    if not weeks:
+        return []
+    last = week_start(now)
+    first = max(min(weeks), last - MAX_GROWTH_WEEKS * _WEEK)
+    totals: dict[ItemKind | None, int] = dict.fromkeys(added, 0)
+    for key, counts in added.items():
+        totals[key] = sum(count for week, count in counts.items() if week < first)
+    points: list[GrowthPoint] = []
+    week = first
+    while week <= last:
+        for key, counts in added.items():
+            totals[key] += counts.get(week, 0)
+        points.append(
+            GrowthPoint(
+                week_start=week,
+                skills=totals.get(ItemKind.SKILL, 0),
+                agents=totals.get(ItemKind.AGENT, 0),
+                workflows=totals.get(ItemKind.WORKFLOW, 0),
+                repositories=totals.get(None, 0),
+            )
+        )
+        week += _WEEK
+    return points
 
 
 class StatsService:
@@ -96,6 +134,13 @@ class StatsService:
                 NamedCount(name=name, count=count) for name, count in _ranked(engines)
             ],
             languages=[NamedCount(name=name, count=count) for name, count in summary.languages],
+            growth=growth(
+                {
+                    **{kind: stats.added_by_week for kind, stats in by_kind.items()},
+                    None: summary.added_by_week,
+                },
+                now,
+            ),
             activity=ActivityStats(
                 last_7_days=activity[0],
                 last_30_days=activity[1],

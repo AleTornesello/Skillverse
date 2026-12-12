@@ -1,6 +1,7 @@
 """Data access for indexed GitHub repositories (`repositories` collection)."""
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from pymongo import ASCENDING, DESCENDING
 from pymongo.asynchronous.database import AsyncDatabase
@@ -9,6 +10,7 @@ from app.db import collections
 from app.db.client import MongoDocument
 from app.models.catalog import RepositoryDocument, RepositoryRead
 from app.models.stats import RepositoryStats
+from app.repositories.items import WEEK_OF_CREATION, week_counts
 
 _STATS_PROJECTION = {
     "_id": 0,
@@ -32,6 +34,8 @@ class RepositoriesSummary:
     languages: list[tuple[str, int]]
     # Repositories holding the most items, most first.
     largest: list[RepositoryStats]
+    # Repositories first indexed in each week (keyed by the Monday 00:00 UTC that starts it).
+    added_by_week: dict[datetime, int]
 
 
 class SourceRepositoryRepository:
@@ -97,6 +101,7 @@ class SourceRepositoryRepository:
                         {"$limit": limit},
                         {"$project": _STATS_PROJECTION},
                     ],
+                    "added": [{"$group": {"_id": WEEK_OF_CREATION, "count": {"$sum": 1}}}],
                 }
             }
         ]
@@ -110,6 +115,7 @@ class SourceRepositoryRepository:
             stars=int(totals.get("stars", 0)),
             languages=[(str(row["_id"]), int(row["count"])) for row in facet.get("languages", [])],
             largest=[RepositoryStats.model_validate(doc) for doc in facet.get("largest", [])],
+            added_by_week=week_counts(facet.get("added", [])),
         )
 
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:

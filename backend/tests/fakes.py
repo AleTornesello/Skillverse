@@ -31,6 +31,7 @@ from app.repositories.items import (
     StoredVariant,
 )
 from app.repositories.source_repositories import RepositoriesSummary
+from app.services.stats import week_start
 
 _NO_DATE = datetime.min.replace(tzinfo=UTC)
 
@@ -150,6 +151,7 @@ class FakeItemRepository:
                 )
                 for since in updated_since
             ],
+            added_by_week=count([week_start(doc.created_at) for doc in docs]),
         )
 
     async def upsert(self, document: CatalogItemDocument) -> None:
@@ -269,6 +271,14 @@ class FakeItemRepository:
             )
 
 
+def _count_weeks(moments: list[datetime]) -> dict[datetime, int]:
+    counts: dict[datetime, int] = {}
+    for moment in moments:
+        week = week_start(moment)
+        counts[week] = counts.get(week, 0) + 1
+    return counts
+
+
 def _repository_stats(doc: RepositoryDocument) -> RepositoryStats:
     return RepositoryStats.model_validate(doc.model_dump())
 
@@ -308,6 +318,7 @@ class FakeSourceRepositoryRepository:
             stars=sum(doc.stars for doc in docs),
             languages=sorted(languages.items(), key=lambda p: (-p[1], p[0]))[:limit],
             largest=[_repository_stats(doc) for doc in largest[:limit]],
+            added_by_week=_count_weeks([doc.created_at for doc in docs]),
         )
 
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:

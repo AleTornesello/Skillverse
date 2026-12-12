@@ -17,7 +17,7 @@ from app.models.catalog import (
     Tool,
     WorkflowDetails,
 )
-from app.services.stats import TOP_CATEGORIES, StatsService
+from app.services.stats import MAX_GROWTH_WEEKS, TOP_CATEGORIES, StatsService, growth, week_start
 from tests.fakes import FakeItemRepository, FakeSourceRepositoryRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -35,6 +35,7 @@ def item(
     activity: datetime | None = None,
     primary: bool = True,
     workflow: WorkflowDetails | None = None,
+    created: datetime = NOW,
 ) -> CatalogItemDocument:
     path = f"items/{name}.md"
     url = f"https://github.com/{repo}/blob/sha1/{path}"
@@ -63,7 +64,7 @@ def item(
         last_activity_at=activity,
         workflow=workflow,
         indexed_at=NOW,
-        created_at=NOW,
+        created_at=created,
         updated_at=NOW,
     )
 
@@ -268,3 +269,62 @@ async def test_service_keeps_the_top_categories_only() -> None:
     assert len(stats.top_categories) == TOP_CATEGORIES
     assert stats.top_categories[0].slug == "testing"
     assert stats.generated_at == NOW
+
+
+def test_stats_include_growth_up_to_this_week(api: TestClient) -> None:
+    points = api.get("/api/v1/stats").json()["growth"]
+
+    # Everything in the fixture was first indexed on NOW, a Tuesday.
+    assert points[0] == {
+        "week_start": "2026-11-30T00:00:00Z",
+        "skills": 1,
+        "agents": 3,
+        "workflows": 3,
+        "repositories": 4,
+    }
+    assert points[-1]["week_start"] == week_start(datetime.now(UTC)).isoformat().replace(
+        "+00:00", "Z"
+    )
+    assert all(point["agents"] == 3 for point in points)
+
+
+def test_week_start_is_monday_midnight_utc() -> None:
+    assert week_start(datetime(2026, 12, 6, 23, 59, tzinfo=UTC)) == datetime(
+        2026, 11, 30, tzinfo=UTC
+    )
+    assert week_start(datetime(2026, 12, 7, tzinfo=UTC)) == datetime(2026, 12, 7, tzinfo=UTC)
+
+
+def test_growth_is_cumulative_and_fills_empty_weeks() -> None:
+    w0 = datetime(2026, 11, 2, tzinfo=UTC)
+    week = timedelta(weeks=1)
+    points = growth(
+        {
+            ItemKind.AGENT: {w0: 2, w0 + 2 * week: 3},
+            ItemKind.SKILL: {w0 + week: 1},
+            ItemKind.WORKFLOW: {},
+            None: {w0: 1, w0 + 3 * week: 1},
+        },
+        now=w0 + 3 * week + timedelta(days=2),
+    )
+
+    assert [(p.week_start, p.agents, p.skills, p.workflows, p.repositories) for p in points] == [
+        (w0, 2, 0, 0, 1),
+        (w0 + week, 2, 1, 0, 1),
+        (w0 + 2 * week, 5, 1, 0, 1),
+        (w0 + 3 * week, 5, 1, 0, 2),
+    ]
+
+
+def test_growth_folds_very_old_weeks_into_the_first_one() -> None:
+    now = datetime(2026, 12, 9, tzinfo=UTC)
+    ancient = datetime(1990, 1, 1, tzinfo=UTC)
+    points = growth({ItemKind.AGENT: {ancient: 4, week_start(now): 1}}, now)
+
+    assert len(points) == MAX_GROWTH_WEEKS + 1
+    assert points[0].agents == 4
+    assert points[-1].agents == 5
+
+
+def test_growth_of_an_empty_catalog() -> None:
+    assert growth({ItemKind.AGENT: {}, None: {}}, NOW) == []

@@ -455,6 +455,8 @@ async def test_item_stats_count_primary_items(db: AsyncDatabase[MongoDocument]) 
     assert stats.tools == {"claude-code": 2, "codex": 1}
     assert stats.engines == {}
     assert stats.updated_since == [2, 1]
+    # NOW (2026-12-01) is a Tuesday: its week starts on Monday 2026-11-30.
+    assert stats.added_by_week == {datetime(2026, 11, 30, tzinfo=UTC): 2}
 
     workflows = ItemRepository(db, ItemKind.WORKFLOW)
     await workflows.upsert(doc("triage", "triage").model_copy(update={"workflow": None}))
@@ -504,6 +506,7 @@ async def test_repository_summary_and_most_starred(db: AsyncDatabase[MongoDocume
     assert summary.languages == [("Python", 2), ("TypeScript", 1)]
     assert [r.full_name for r in summary.largest] == ["acme/tools", "acme/web"]
     assert summary.largest[0].agents_count == 3
+    assert summary.added_by_week == {datetime(2026, 11, 30, tzinfo=UTC): 4}
 
     starred = await repos.most_starred(3)
     assert [r.full_name for r in starred] == ["acme/web", "acme/tools", "solo/agent"]

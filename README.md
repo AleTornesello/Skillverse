@@ -106,7 +106,7 @@ For now the trigger is a cron job, for example every six hours:
 | `GET /api/v1/{agents,skills,workflows}/{id}/download` | The item's file (a zip of a skill's folder) |
 | `GET /api/v1/repositories/{owner}/{name}` | Project detail |
 | `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`, `/workflows`) | The project's items, by category |
-| `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, most starred and largest repositories (cached for 5 minutes) |
+| `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, weekly catalog growth, most starred and largest repositories (cached for 5 minutes) |
 
 ## SEO and link previews
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { API_BASE_URL, ApiError, apiGet, apiPost } from './client'
+import { API_BASE_URL, ApiError, apiDelete, apiGet, apiPost } from './client'
 import type { components } from './schema'
 
 export type UserRead = components['schemas']['UserRead']
@@ -65,6 +65,17 @@ export function useLogout() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => apiPost<undefined>('/api/v1/auth/logout'),
+    onSuccess: () => {
+      queryClient.setQueryData(CURRENT_USER_KEY, null)
+    },
+  })
+}
+
+/** Erases the signed-in user's account and signs them out everywhere. Cannot be undone. */
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => apiDelete('/api/v1/auth/me'),
     onSuccess: () => {
       queryClient.setQueryData(CURRENT_USER_KEY, null)
     },

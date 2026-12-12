@@ -82,3 +82,15 @@ def get_stats_service(
 
 
 StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]
+
+
+def site_url(request: Request, settings: SettingsDep) -> str:
+    """Absolute base URL of the web app, without a trailing slash."""
+    if settings.public_site_url:
+        return settings.public_site_url.rstrip("/")
+    if settings.vercel_project_production_url:
+        return f"https://{settings.vercel_project_production_url.strip('/')}"
+    return str(request.base_url).rstrip("/")
+
+
+SiteUrlDep = Annotated[str, Depends(site_url)]

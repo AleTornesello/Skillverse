@@ -12,8 +12,10 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
 from app.core.config import Settings
+from app.core.errors import ConflictError, UsernameTakenError
 from app.db.client import MongoDocument
 from app.db.indexes import ensure_indexes
+from app.models.auth import OAuthIdentity, SessionDocument, UserDocument
 from app.models.catalog import (
     CatalogItemDocument,
     ItemKind,
@@ -27,7 +29,9 @@ from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
+from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
+from app.repositories.users import UserRepository
 from tests.test_migrations import _load_migration
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -510,3 +514,67 @@ async def test_repository_summary_and_most_starred(db: AsyncDatabase[MongoDocume
 
     starred = await repos.most_starred(3)
     assert [r.full_name for r in starred] == ["acme/web", "acme/tools", "solo/agent"]
+
+
+def user_doc(username: str, *identities: tuple[str, str]) -> UserDocument:
+    return UserDocument(
+        username=username,
+        username_key=username.lower(),
+        password_hash="scrypt$hash" if not identities else None,
+        identities=[
+            OAuthIdentity(provider=provider, subject=subject, linked_at=NOW)
+            for provider, subject in identities
+        ],
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+async def test_users_are_unique_by_username_and_identity(
+    db: AsyncDatabase[MongoDocument],
+) -> None:
+    users = UserRepository(db)
+    ada = await users.create(user_doc("Ada"))
+    # Password-only accounts have no identities: they must not collide on the identity index.
+    await users.create(user_doc("bob"))
+    google = await users.create(user_doc("carol", ("google", "123")))
+
+    with pytest.raises(UsernameTakenError):
+        await users.create(user_doc("ADA"))
+    with pytest.raises(ConflictError):
+        await users.create(user_doc("dave", ("google", "123")))
+    assert (await users.find_by_username("ada")) == ada
+    assert (await users.get(ada.id)) == ada
+    assert await users.get("not-an-object-id") is None
+    assert (await users.find_by_identity("google", "123")) == google
+    assert await users.find_by_identity("github", "123") is None
+
+
+async def test_record_login_updates_profile(db: AsyncDatabase[MongoDocument]) -> None:
+    users = UserRepository(db)
+    user = await users.create(user_doc("ada", ("google", "1")))
+    later = NOW + timedelta(days=1)
+
+    updated = await users.record_login(user.id, at=later, avatar_url="https://img.example/a")
+
+    assert updated is not None
+    assert updated.last_login_at == later
+    assert updated.avatar_url == "https://img.example/a"
+    assert updated.display_name is None
+
+
+async def test_sessions_are_found_until_they_expire(db: AsyncDatabase[MongoDocument]) -> None:
+    sessions = SessionRepository(db)
+    await sessions.create(
+        SessionDocument(
+            token_hash="h1",  # noqa: S106
+            user_id="u1",
+            created_at=NOW,
+            expires_at=NOW + timedelta(days=1),
+        )
+    )
+
+    assert (await sessions.find_active("h1", now=NOW)) is not None
+    assert await sessions.find_active("h1", now=NOW + timedelta(days=2)) is None
+    await sessions.delete("h1")
+    assert await sessions.find_active("h1", now=NOW) is None

@@ -5,6 +5,8 @@ AGENTS = "agents"
 WORKFLOWS = "workflows"
 REPOSITORIES = "repositories"
 INDEX_JOBS = "index_jobs"
+USERS = "users"
+SESSIONS = "sessions"
 
 ITEM_COLLECTIONS = (SKILLS, AGENTS, WORKFLOWS)
 SCHEMA_MIGRATIONS = "schema_migrations"

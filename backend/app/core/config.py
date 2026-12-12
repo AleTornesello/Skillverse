@@ -62,6 +62,19 @@ class Settings(BaseSettings):
     # inside a user request, so they fail fast instead of waiting like the scanner.
     download_max_backoff_seconds: float = 0.0
 
+    # Accounts. Sessions live in the `sessions` collection; the browser holds an opaque token in
+    # an HttpOnly cookie. Turn `auth_cookie_secure` off only for plain-HTTP local development on a
+    # host other than `localhost` (browsers accept Secure cookies on `http://localhost`).
+    auth_session_days: int = 30
+    auth_cookie_secure: bool = True
+    # Signs the short-lived cookie that carries the OAuth state between the redirect to the
+    # provider and its callback. Social sign-in stays off until it is set.
+    auth_secret: SecretStr | None = None
+
+    # OAuth providers. Each one is offered only when its client id and secret are both set.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+
     @field_validator("github_scan_queries", mode="before")
     @classmethod
     def _split_queries(cls, value: object) -> object:

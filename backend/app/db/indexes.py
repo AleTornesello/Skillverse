@@ -87,6 +87,22 @@ INDEXES: dict[str, list[IndexModel]] = {
         # Last finished scan (shown in the web app's top bar).
         IndexModel([("status", ASCENDING), ("finished_at", DESCENDING)]),
     ],
+    collections.USERS: [
+        # Sign-in by username, case-insensitive.
+        IndexModel([("username_key", ASCENDING)], unique=True),
+        # Sign-in through an OAuth provider. Partial, so accounts without any linked provider
+        # do not collide on a missing key.
+        IndexModel(
+            [("identities.provider", ASCENDING), ("identities.subject", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"identities.subject": {"$exists": True}},
+        ),
+    ],
+    collections.SESSIONS: [
+        IndexModel([("token_hash", ASCENDING)], unique=True),
+        # Expired sessions are deleted by MongoDB.
+        IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
+    ],
 }
 
 

@@ -16,11 +16,11 @@ from html import escape
 from typing import Annotated
 from xml.sax.saxutils import escape as xml_escape
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pymongo.errors import PyMongoError
 
-from app.api.dependencies import CatalogServiceDep, SettingsDep
+from app.api.dependencies import CatalogServiceDep, SiteUrlDep
 from app.core.errors import NotFoundError
 from app.models.catalog import ItemKind
 from app.services.page_meta import (
@@ -63,18 +63,6 @@ _SHELL = """<!doctype html>
   </body>
 </html>
 """
-
-
-def site_url(request: Request, settings: SettingsDep) -> str:
-    """Absolute base URL of the web app, without a trailing slash."""
-    if settings.public_site_url:
-        return settings.public_site_url.rstrip("/")
-    if settings.vercel_project_production_url:
-        return f"https://{settings.vercel_project_production_url.strip('/')}"
-    return str(request.base_url).rstrip("/")
-
-
-SiteUrlDep = Annotated[str, Depends(site_url)]
 
 
 def get_page_meta_service(catalog: CatalogServiceDep) -> PageMetaService:

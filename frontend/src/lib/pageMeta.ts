@@ -63,6 +63,18 @@ export const STATS_META: PageMeta = {
   path: '/stats',
 }
 
+export const LOGIN_META: PageMeta = {
+  title: 'Sign in',
+  description: 'Sign in to Skillverse with a username and password or a social account.',
+  path: '/login',
+}
+
+export const REGISTER_META: PageMeta = {
+  title: 'Create an account',
+  description: 'Create a Skillverse account with a username and password or a social account.',
+  path: '/register',
+}
+
 export function kindMeta(kind: ItemKind): PageMeta {
   const { singular, plural } = KIND_LABELS[kind]
   return {

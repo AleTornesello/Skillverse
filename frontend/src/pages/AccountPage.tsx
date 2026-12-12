@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router'
 
-import { useCurrentUser } from '../api/auth'
+import { useCurrentUser, useSignedOut } from '../api/auth'
 import { DeleteAccount } from '../features/account/DeleteAccount'
 import { ACCOUNT_META } from '../lib/pageMeta'
 import { usePageMeta } from '../lib/usePageMeta'
@@ -10,6 +10,7 @@ export function AccountPage() {
   usePageMeta(ACCOUNT_META)
   const navigate = useNavigate()
   const { data: user } = useCurrentUser()
+  const signedOut = useSignedOut()
   if (!user) return null
 
   return (
@@ -24,7 +25,9 @@ export function AccountPage() {
       <DeleteAccount
         user={user}
         onDeleted={() => {
-          void navigate('/', { replace: true })
+          // Leave the guarded page (synchronously) before forgetting the user, or its guard
+          // would send the visitor to the sign-in page instead.
+          void Promise.resolve(navigate('/', { replace: true, flushSync: true })).then(signedOut)
         }}
       />
     </main>

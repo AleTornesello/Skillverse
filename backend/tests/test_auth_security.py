@@ -11,7 +11,10 @@ def test_password_hash_verifies_only_the_same_password() -> None:
 
 
 def test_password_hashes_are_salted() -> None:
-    assert hash_password("same-password") != hash_password("same-password")
+    first = hash_password("same-password")
+    second = hash_password("same-password")
+
+    assert first != second
 
 
 def test_malformed_hash_never_verifies() -> None:
@@ -24,7 +27,8 @@ def test_session_tokens_are_random_and_hashed() -> None:
 
     assert token != new_session_token()
     assert len(token) >= 40
-    assert hash_token(token) == hash_token(token)
+    # SHA-256, hex encoded: the same token always maps to the same stored hash.
+    assert hash_token("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     assert token not in hash_token(token)
 
 

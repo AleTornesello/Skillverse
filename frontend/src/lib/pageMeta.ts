@@ -69,6 +69,18 @@ export const LOGIN_META: PageMeta = {
   path: '/login',
 }
 
+export const PRIVACY_META: PageMeta = {
+  title: 'Privacy policy',
+  description: 'What personal data Skillverse processes, why, and your rights under the GDPR.',
+  path: '/privacy',
+}
+
+export const TERMS_META: PageMeta = {
+  title: 'Terms of use',
+  description: 'The terms for using Skillverse, a directory of AI agents and skills on GitHub.',
+  path: '/terms',
+}
+
 export const ACCOUNT_META: PageMeta = {
   title: 'Your account',
   description: 'Manage your Skillverse account.',

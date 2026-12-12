@@ -8,6 +8,8 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.errors import ConflictError, UsernameTakenError
+from app.models.auth import SessionDocument, UserDocument
 from app.models.catalog import (
     CatalogItemDocument,
     CatalogItemRead,
@@ -21,13 +23,18 @@ from app.models.catalog import (
     Tool,
 )
 from app.models.index_job import IndexJobDocument, IndexJobRead, IndexJobStats, IndexJobStatus
+from app.models.stats import RepositoryStats
 from app.repositories.items import (
+    CollectionStats,
     FileActivity,
     ItemFilter,
     ItemSort,
     MissingActivity,
     StoredVariant,
 )
+from app.repositories.source_repositories import RepositoriesSummary
+from app.repositories.users import StoredUser
+from app.services.stats import week_start
 
 _NO_DATE = datetime.min.replace(tzinfo=UTC)
 
@@ -117,6 +124,38 @@ class FakeItemRepository:
                 counts[doc.category] = counts.get(doc.category, 0) + 1
         rows = sorted(counts.items())
         return rows[skip : skip + limit], len(rows)
+
+    async def stats(self, updated_since: list[datetime]) -> CollectionStats:
+        docs = [doc for doc in self.documents.values() if doc.is_primary]
+
+        def count(keys: list[Any]) -> dict[Any, int]:
+            counts: dict[Any, int] = {}
+            for key in keys:
+                counts[key] = counts.get(key, 0) + 1
+            return counts
+
+        return CollectionStats(
+            total=len(docs),
+            categories=count([doc.category for doc in docs]),
+            model_families=count([f.value for doc in docs for f in doc.model_families]),
+            tools=count(
+                [t.value for doc in docs for t in {doc.tool, *(v.tool for v in doc.variants)}]
+            ),
+            engines=count(
+                [doc.workflow.engine if doc.workflow else None for doc in docs]
+                if self.kind is ItemKind.WORKFLOW
+                else []
+            ),
+            updated_since=[
+                sum(
+                    1
+                    for doc in docs
+                    if doc.last_activity_at is not None and doc.last_activity_at >= since
+                )
+                for since in updated_since
+            ],
+            added_by_week=count([week_start(doc.created_at) for doc in docs]),
+        )
 
     async def upsert(self, document: CatalogItemDocument) -> None:
         item_id = self._id_for(document.repo_full_name, document.path)
@@ -235,6 +274,18 @@ class FakeItemRepository:
             )
 
 
+def _count_weeks(moments: list[datetime]) -> dict[datetime, int]:
+    counts: dict[datetime, int] = {}
+    for moment in moments:
+        week = week_start(moment)
+        counts[week] = counts.get(week, 0) + 1
+    return counts
+
+
+def _repository_stats(doc: RepositoryDocument) -> RepositoryStats:
+    return RepositoryStats.model_validate(doc.model_dump())
+
+
 class FakeSourceRepositoryRepository:
     def __init__(self) -> None:
         self.documents: dict[str, RepositoryDocument] = {}
@@ -249,21 +300,54 @@ class FakeSourceRepositoryRepository:
     async def list_stars(self) -> list[tuple[str, int]]:
         return [(name, doc.stars) for name, doc in self.documents.items()]
 
+    async def most_starred(self, limit: int) -> list[RepositoryStats]:
+        docs = sorted(self.documents.values(), key=lambda d: (-d.stars, d.full_name))
+        return [_repository_stats(doc) for doc in docs[:limit]]
+
+    async def summary(self, *, limit: int) -> RepositoriesSummary:
+        docs = list(self.documents.values())
+        languages: dict[str, int] = {}
+        for doc in docs:
+            if doc.language is not None:
+                languages[doc.language] = languages.get(doc.language, 0) + 1
+
+        def size(doc: RepositoryDocument) -> int:
+            return doc.skills_count + doc.agents_count + doc.workflows_count
+
+        largest = sorted(docs, key=lambda d: (-size(d), -d.stars, d.full_name))
+        return RepositoriesSummary(
+            total=len(docs),
+            owners=len({doc.owner for doc in docs}),
+            stars=sum(doc.stars for doc in docs),
+            languages=sorted(languages.items(), key=lambda p: (-p[1], p[0]))[:limit],
+            largest=[_repository_stats(doc) for doc in largest[:limit]],
+            added_by_week=_count_weeks([doc.created_at for doc in docs]),
+        )
+
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         doc = self.documents.get(full_name)
         return None if doc is None else (doc.commit_sha, list(doc.scan_queries))
 
-    async def update_counts(self, full_name: str, *, skills: int, agents: int) -> None:
+    async def update_counts(
+        self, full_name: str, *, skills: int, agents: int, workflows: int
+    ) -> None:
         if full_name in self.documents:
             self.documents[full_name] = self.documents[full_name].model_copy(
-                update={"skills_count": skills, "agents_count": agents}
+                update={
+                    "skills_count": skills,
+                    "agents_count": agents,
+                    "workflows_count": workflows,
+                }
             )
 
     async def delete_empty(self, full_names: list[str]) -> int:
         empty = [
             name
             for name, doc in self.documents.items()
-            if name in full_names and doc.skills_count == 0 and doc.agents_count == 0
+            if name in full_names
+            and doc.skills_count == 0
+            and doc.agents_count == 0
+            and doc.workflows_count == 0
         ]
         for name in empty:
             del self.documents[name]
@@ -301,3 +385,68 @@ class FakeIndexJobRepository:
             return None
         last = max(finished, key=lambda job: job.finished_at or _NO_DATE)
         return IndexJobRead.model_validate(last.model_dump())
+
+
+class FakeUserRepository:
+    """Mirrors `UserRepository`, including its unique keys (username, provider identity)."""
+
+    def __init__(self) -> None:
+        self.users: dict[str, StoredUser] = {}
+
+    async def create(self, document: UserDocument) -> StoredUser:
+        for user in self.users.values():
+            if user.username_key == document.username_key:
+                raise UsernameTakenError("This username is already taken")
+            taken = {(i.provider, i.subject) for i in user.identities}
+            if any((i.provider, i.subject) in taken for i in document.identities):
+                raise ConflictError("This account is already linked to another user")
+        user_id = f"{len(self.users) + 1:024x}"
+        stored = StoredUser.model_validate({**document.model_dump(), "id": user_id})
+        self.users[user_id] = stored
+        return stored
+
+    async def get(self, user_id: str) -> StoredUser | None:
+        return self.users.get(user_id)
+
+    async def find_by_username(self, username: str) -> StoredUser | None:
+        return next((u for u in self.users.values() if u.username_key == username.lower()), None)
+
+    async def find_by_identity(self, provider: str, subject: str) -> StoredUser | None:
+        for user in self.users.values():
+            if any(i.provider == provider and i.subject == subject for i in user.identities):
+                return user
+        return None
+
+    async def record_login(
+        self,
+        user_id: str,
+        *,
+        at: datetime,
+        display_name: str | None = None,
+        avatar_url: str | None = None,
+    ) -> StoredUser | None:
+        user = self.users.get(user_id)
+        if user is None:
+            return None
+        update: dict[str, Any] = {"last_login_at": at, "updated_at": at}
+        if display_name is not None:
+            update["display_name"] = display_name
+        if avatar_url is not None:
+            update["avatar_url"] = avatar_url
+        self.users[user_id] = user.model_copy(update=update)
+        return self.users[user_id]
+
+
+class FakeSessionRepository:
+    def __init__(self) -> None:
+        self.sessions: dict[str, SessionDocument] = {}  # token hash -> session
+
+    async def create(self, document: SessionDocument) -> None:
+        self.sessions[document.token_hash] = document
+
+    async def find_active(self, token_hash: str, *, now: datetime) -> SessionDocument | None:
+        session = self.sessions.get(token_hash)
+        return session if session is not None and session.expires_at > now else None
+
+    async def delete(self, token_hash: str) -> None:
+        self.sessions.pop(token_hash, None)

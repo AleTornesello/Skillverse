@@ -12,6 +12,7 @@ export type CategoryRead = Schemas['CategoryRead']
 export type CatalogItemSummary = Schemas['CatalogItemSummary']
 export type CatalogItemRead = Schemas['CatalogItemRead']
 export type ItemVariant = Schemas['ItemVariant']
+export type WorkflowDetails = Schemas['WorkflowDetails']
 export type RepositoryRead = Schemas['RepositoryRead']
 export type CategoryPage = Schemas['Page_CategoryRead_']
 export type ItemPage = Schemas['Page_CatalogItemSummary_']
@@ -19,7 +20,11 @@ export type ItemPage = Schemas['Page_CatalogItemSummary_']
 /** Largest page the API serves; used where the UI shows a whole list at once. */
 export const MAX_PAGE_SIZE = 100
 
-const PLURAL: Record<ItemKind, 'skills' | 'agents'> = { skill: 'skills', agent: 'agents' }
+const PLURAL: Record<ItemKind, 'skills' | 'agents' | 'workflows'> = {
+  skill: 'skills',
+  agent: 'agents',
+  workflow: 'workflows',
+}
 
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams()

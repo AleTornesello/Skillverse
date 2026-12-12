@@ -14,6 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.client import MongoDocument, create_client, get_database
 from app.db.indexes import ensure_indexes
+from app.integrations.oauth.registry import build_oauth_providers
 from app.services.migrations import MigrationError, apply_pending_migrations
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.oauth_providers = build_oauth_providers(settings)
     register_exception_handlers(app)
     app.include_router(api_router)
 

@@ -29,7 +29,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the categories of skills or agents, with item counts
+         * List the categories of skills, agents or workflows, with item counts
          * @description With filters, only categories holding a matching item are listed, and each count is the number of matching items.
          */
         get: operations["list_categories"];
@@ -149,6 +149,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List workflows */
+        get: operations["list_workflows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one workflow, including its full definition text */
+        get: operations["get_workflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{item_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download one workflow (the workflow's Markdown file, to compile with `gh aw compile`), read from GitHub
+         * @description The files are read from GitHub at the commit the item was indexed from. Fails with `download_too_large` when they exceed the download limits, and with `source_unavailable` when GitHub is rate limiting or failing.
+         */
+        get: operations["download_workflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/repositories/{owner}/{name}": {
         parameters: {
             query?: never;
@@ -200,6 +254,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repositories/{owner}/{name}/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a repository's workflows, ordered by category then name */
+        get: operations["list_repository_workflows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/index-jobs": {
         parameters: {
             query?: never;
@@ -237,10 +308,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get statistics about the indexed agents, skills, workflows and repositories */
+        get: operations["get_platform_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an account with a username and password, and sign in */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with a username and password */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out (ends the current session) */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the signed-in user
+         * @description Answers 401 to anonymous visitors.
+         */
+        get: operations["get_current_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the OAuth providers offered for sign-in */
+        get: operations["list_auth_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/{provider}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start signing in with an OAuth provider (navigate the browser here) */
+        get: operations["start_oauth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the OAuth provider sends the browser back (not called by the web app) */
+        get: operations["finish_oauth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActivityStats
+         * @description Items whose files changed on GitHub within each window (items of unknown date never
+         *     count).
+         */
+        ActivityStats: {
+            /** Last 7 Days */
+            last_7_days: number;
+            /** Last 30 Days */
+            last_30_days: number;
+            /** Last 90 Days */
+            last_90_days: number;
+            /** Last 365 Days */
+            last_365_days: number;
+        };
+        /**
+         * AuthProviderRead
+         * @description An OAuth provider the web app can offer as a sign-in button.
+         */
+        AuthProviderRead: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Authorize Url */
+            authorize_url: string;
+        };
+        /** AuthProvidersRead */
+        AuthProvidersRead: {
+            /** Items */
+            items: components["schemas"]["AuthProviderRead"][];
+        };
         /**
          * CatalogItemRead
          * @description Full item, including the definition text.
@@ -278,6 +520,7 @@ export interface components {
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
             variants: components["schemas"]["ItemVariant"][];
+            workflow?: components["schemas"]["WorkflowDetails"] | null;
             /** Commit Sha */
             commit_sha: string;
             /** Frontmatter */
@@ -321,9 +564,19 @@ export interface components {
             model_families: components["schemas"]["ModelFamily"][];
             /** Variants */
             variants: components["schemas"]["ItemVariant"][];
+            workflow?: components["schemas"]["WorkflowDetails"] | null;
         };
         /** CategoryRead */
         CategoryRead: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /** CategoryStats */
+        CategoryStats: {
             /** Slug */
             slug: string;
             /** Name */
@@ -341,6 +594,26 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /**
+         * GrowthPoint
+         * @description Catalog size at the end of one week: items and repositories first indexed by then that
+         *     are still in the catalog (removed ones are not counted back).
+         */
+        GrowthPoint: {
+            /**
+             * Week Start
+             * Format: date-time
+             */
+            week_start: string;
+            /** Skills */
+            skills: number;
+            /** Agents */
+            agents: number;
+            /** Workflows */
+            workflows: number;
+            /** Repositories */
+            repositories: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -388,7 +661,7 @@ export interface components {
          * ItemKind
          * @enum {string}
          */
-        ItemKind: "skill" | "agent";
+        ItemKind: "skill" | "agent" | "workflow";
         /**
          * ItemListSort
          * @enum {string}
@@ -411,12 +684,40 @@ export interface components {
             /** Last Commit At */
             last_commit_at?: string | null;
         };
+        /** KindStats */
+        KindStats: {
+            kind: components["schemas"]["ItemKind"];
+            /** Count */
+            count: number;
+            /** Categories */
+            categories: number;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Username */
+            username: string;
+            /** Password */
+            password: string;
+        };
         /**
          * ModelFamily
          * @description The AI model family an item targets (from its `model` field or its tool).
          * @enum {string}
          */
         ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "unknown";
+        /** ModelFamilyStats */
+        ModelFamilyStats: {
+            model_family: components["schemas"]["ModelFamily"];
+            /** Count */
+            count: number;
+        };
+        /** NamedCount */
+        NamedCount: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
         /** Page[CatalogItemSummary] */
         Page_CatalogItemSummary_: {
             /** Items */
@@ -438,6 +739,41 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /** PlatformStatsRead */
+        PlatformStatsRead: {
+            /** Items Total */
+            items_total: number;
+            /** Repositories Total */
+            repositories_total: number;
+            /** Owners Total */
+            owners_total: number;
+            /** Stars Total */
+            stars_total: number;
+            /** Kinds */
+            kinds: components["schemas"]["KindStats"][];
+            /** Top Categories */
+            top_categories: components["schemas"]["CategoryStats"][];
+            /** Model Families */
+            model_families: components["schemas"]["ModelFamilyStats"][];
+            /** Tools */
+            tools: components["schemas"]["ToolStats"][];
+            /** Workflow Engines */
+            workflow_engines: components["schemas"]["NamedCount"][];
+            /** Languages */
+            languages: components["schemas"]["NamedCount"][];
+            activity: components["schemas"]["ActivityStats"];
+            /** Growth */
+            growth: components["schemas"]["GrowthPoint"][];
+            /** Most Starred Repositories */
+            most_starred_repositories: components["schemas"]["RepositoryStats"][];
+            /** Largest Repositories */
+            largest_repositories: components["schemas"]["RepositoryStats"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
         };
         /** RepositoryRead */
         RepositoryRead: {
@@ -466,17 +802,85 @@ export interface components {
             /** Agents Count */
             agents_count: number;
             /**
+             * Workflows Count
+             * @default 0
+             */
+            workflows_count: number;
+            /**
              * Indexed At
              * Format: date-time
              */
             indexed_at: string;
+        };
+        /** RepositoryStats */
+        RepositoryStats: {
+            /** Full Name */
+            full_name: string;
+            /** Stars */
+            stars: number;
+            /** Language */
+            language: string | null;
+            /** Skills Count */
+            skills_count: number;
+            /** Agents Count */
+            agents_count: number;
+            /**
+             * Workflows Count
+             * @default 0
+             */
+            workflows_count: number;
         };
         /**
          * Tool
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
          * @enum {string}
          */
-        Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "windsurf" | "unknown";
+        Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "windsurf" | "github-agentic-workflows" | "unknown";
+        /** ToolStats */
+        ToolStats: {
+            tool: components["schemas"]["Tool"];
+            /** Count */
+            count: number;
+        };
+        /**
+         * UserCreate
+         * @description Sign-up with a username and password.
+         */
+        UserCreate: {
+            /**
+             * Username
+             * @description 3 to 32 letters, digits, `_` or `-`; unique regardless of case
+             */
+            username: string;
+            /**
+             * Password
+             * @description 8 to 128 characters
+             */
+            password: string;
+        };
+        /**
+         * UserRead
+         * @description The signed-in user, as shown to themselves.
+         */
+        UserRead: {
+            /** Id */
+            id: string;
+            /** Username */
+            username: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Has Password */
+            has_password: boolean;
+            /** Providers */
+            providers: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -489,6 +893,26 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WorkflowDetails
+         * @description How a GitHub Agentic Workflow runs, read from its frontmatter.
+         */
+        WorkflowDetails: {
+            /** Triggers */
+            triggers?: string[];
+            /** Schedules */
+            schedules?: string[];
+            /** Engine */
+            engine?: string | null;
+            /** Tools */
+            tools?: string[];
+            /** Safe Outputs */
+            safe_outputs?: string[];
+            /** Permissions */
+            permissions?: {
+                [key: string]: string;
+            };
         };
     };
     responses: never;
@@ -522,7 +946,7 @@ export interface operations {
     list_categories: {
         parameters: {
             query: {
-                /** @description Whether to list skill or agent categories */
+                /** @description Which kind of item to list the categories of */
                 kind: components["schemas"]["ItemKind"];
                 /** @description 1-based page number */
                 page?: number;
@@ -841,6 +1265,145 @@ export interface operations {
             };
         };
     };
+    list_workflows: {
+        parameters: {
+            query?: {
+                category?: string | null;
+                sort?: components["schemas"]["ItemListSort"];
+                /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
+                per_repo?: number | null;
+                /** @description 1-based page number */
+                page?: number;
+                page_size?: number;
+                /** @description Full-text search */
+                q?: string | null;
+                model_family?: components["schemas"]["ModelFamily"] | null;
+                /** @description Only items of this GitHub owner (`acme`) or repository (`acme/tools`) */
+                repository?: string | null;
+                /** @description Only items whose files changed on GitHub at or after this time */
+                updated_after?: string | null;
+                /** @description Only items whose files last changed on GitHub before this time */
+                updated_before?: string | null;
+                /** @description Only items of repositories with at least this many stars */
+                min_stars?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CatalogItemSummary_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItemRead"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workflow as a file: the workflow's Markdown file, to compile with `gh aw compile` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                    "application/toml": string;
+                    "text/plain": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_repository: {
         parameters: {
             query?: never;
@@ -972,6 +1535,51 @@ export interface operations {
             };
         };
     };
+    list_repository_workflows: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number */
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                owner: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CatalogItemSummary_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_index_job: {
         parameters: {
             query?: never;
@@ -1055,6 +1663,251 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_platform_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformStatsRead"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_current_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_auth_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthProvidersRead"];
+                };
+            };
+        };
+    };
+    start_oauth: {
+        parameters: {
+            query?: {
+                /** @description Path to return to after sign-in */
+                next?: string | null;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_oauth: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

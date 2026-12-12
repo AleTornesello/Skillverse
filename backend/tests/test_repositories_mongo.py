@@ -12,20 +12,27 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
 from app.core.config import Settings
+from app.core.errors import ConflictError, UsernameTakenError
 from app.db.client import MongoDocument
 from app.db.indexes import ensure_indexes
+from app.models.auth import OAuthIdentity, SessionDocument, UserDocument
 from app.models.catalog import (
     CatalogItemDocument,
     ItemKind,
+    ItemVariant,
     ModelFamily,
     RepositoryDocument,
     Tool,
+    WorkflowDetails,
 )
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
+from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
+from app.repositories.users import UserRepository
+from tests.test_migrations import _load_migration
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 TEST_DB = "skillverse_test"
@@ -231,10 +238,34 @@ async def test_repository_index_state_and_empty_cleanup(
     assert await repos.get_index_state("acme/missing") is None
     assert await repos.missing(["acme/tools", "acme/missing"]) == ["acme/missing"]
 
-    await repos.update_counts("acme/tools", skills=0, agents=0)
+    await repos.update_counts("acme/tools", skills=0, agents=0, workflows=1)
+    assert await repos.delete_empty(["acme/tools"]) == 0
+    assert (await repos.get("acme/tools")).workflows_count == 1  # type: ignore[union-attr]
+
+    await repos.update_counts("acme/tools", skills=0, agents=0, workflows=0)
     assert await repos.delete_empty(["acme/other"]) == 0
     assert await repos.delete_empty(["acme/tools"]) == 1
     assert await repos.get("acme/tools") is None
+
+
+async def test_workflow_counts_migration(db: AsyncDatabase[MongoDocument]) -> None:
+    """Repositories stored before workflows existed get a count of 0, so they can be pruned."""
+    migration = _load_migration("0008_add_workflow_counts")
+    await db["repositories"].insert_one(
+        {"full_name": "acme/old", "skills_count": 0, "agents_count": 0}
+    )
+    await db["repositories"].create_index(
+        [("skills_count", 1), ("agents_count", 1)], name=migration.OLD_COUNTS_INDEX
+    )
+
+    await migration.migrate(db)
+    await migration.migrate(db)  # idempotent
+
+    document = await db["repositories"].find_one({"full_name": "acme/old"})
+    assert document is not None and document["workflows_count"] == 0
+    names = {index["name"] async for index in await db["repositories"].list_indexes()}
+    assert migration.OLD_COUNTS_INDEX not in names
+    assert await SourceRepositoryRepository(db).delete_empty(["acme/old"]) == 1
 
 
 async def test_grouping_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
@@ -357,3 +388,193 @@ async def test_last_finished_index_job_skips_failed_and_running(
     assert last is not None
     assert last.status is IndexJobStatus.PARTIAL
     assert last.finished_at == NOW + timedelta(hours=2, minutes=5)
+
+
+async def test_workflow_details_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.WORKFLOW)
+    details = WorkflowDetails(
+        triggers=["schedule"], schedules=["daily"], engine="claude", permissions={"all": "read-all"}
+    )
+    await repo.upsert(
+        CatalogItemDocument(
+            name="Daily report",
+            description="",
+            category="reporting",
+            tags=[],
+            tool=Tool.GITHUB_AGENTIC_WORKFLOWS,
+            model_family=ModelFamily.CLAUDE,
+            model="claude",
+            frontmatter={"on": "daily"},
+            body="Report.",
+            workflow=details,
+            repo_full_name="acme/tools",
+            path=".github/workflows/daily-report.md",
+            commit_sha="sha1",
+            html_url="https://github.com/acme/tools/blob/sha1/.github/workflows/daily-report.md",
+            content_hash="h",
+            indexed_at=NOW,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+    )
+
+    items, total = await repo.find(ItemFilter(), sort=ItemSort.NAME, skip=0, limit=10)
+
+    assert total == 1 and items[0].workflow == details
+    assert (await repo.get(items[0].id)).workflow == details  # type: ignore[union-attr]
+    assert await db["workflows"].count_documents({}) == 1
+
+
+async def test_item_stats_count_primary_items(db: AsyncDatabase[MongoDocument]) -> None:
+    agents = ItemRepository(db, ItemKind.AGENT)
+    fresh = doc("fresh", "testing").model_copy(
+        update={
+            "last_activity_at": NOW - timedelta(days=2),
+            "model_families": [ModelFamily.CLAUDE, ModelFamily.GPT],
+            "variants": [
+                ItemVariant(
+                    path=f"{folder}/fresh.md",
+                    html_url="https://github.com/acme/tools",
+                    tool=tool,
+                    model_family=ModelFamily.CLAUDE,
+                    model=None,
+                )
+                for folder, tool in [
+                    (".claude/agents", Tool.CLAUDE_CODE),
+                    (".codex/agents", Tool.CODEX),
+                    (".claude/old", Tool.CLAUDE_CODE),
+                ]
+            ],
+        }
+    )
+    await agents.upsert(fresh)
+    await agents.upsert(doc("old", "docs").model_copy(update={"last_activity_at": NOW}))
+    await agents.upsert(doc("copy", "testing").model_copy(update={"is_primary": False}))
+
+    stats = await agents.stats([NOW - timedelta(days=7), NOW - timedelta(days=1)])
+
+    assert stats.total == 2
+    assert stats.categories == {"testing": 1, "docs": 1}
+    assert stats.model_families == {"claude": 2, "gpt": 1}
+    assert stats.tools == {"claude-code": 2, "codex": 1}
+    assert stats.engines == {}
+    assert stats.updated_since == [2, 1]
+    # NOW (2026-12-01) is a Tuesday: its week starts on Monday 2026-11-30.
+    assert stats.added_by_week == {datetime(2026, 11, 30, tzinfo=UTC): 2}
+
+    workflows = ItemRepository(db, ItemKind.WORKFLOW)
+    await workflows.upsert(doc("triage", "triage").model_copy(update={"workflow": None}))
+    await workflows.upsert(
+        doc("docs", "docs").model_copy(update={"workflow": WorkflowDetails(engine="claude")})
+    )
+    workflow_stats = await workflows.stats([])
+    assert workflow_stats.engines == {None: 1, "claude": 1}
+    assert workflow_stats.updated_since == []
+
+    empty = await ItemRepository(db, ItemKind.SKILL).stats([NOW])
+    assert empty.total == 0
+    assert empty.updated_since == [0]
+
+
+async def test_repository_summary_and_most_starred(db: AsyncDatabase[MongoDocument]) -> None:
+    repos = SourceRepositoryRepository(db)
+    for full_name, stars, language, agents in [
+        ("acme/tools", 50, "Python", 3),
+        ("acme/web", 900, "TypeScript", 1),
+        ("solo/agent", 7, "Python", 1),
+        ("solo/notes", 0, None, 0),
+    ]:
+        owner, name = full_name.split("/")
+        await repos.upsert(
+            RepositoryDocument(
+                full_name=full_name,
+                owner=owner,
+                name=name,
+                description=None,
+                html_url=f"https://github.com/{full_name}",
+                default_branch="main",
+                stars=stars,
+                language=language,
+                topics=[],
+                commit_sha="sha1",
+                skills_count=0,
+                agents_count=agents,
+                indexed_at=NOW,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+
+    summary = await repos.summary(limit=2)
+    assert (summary.total, summary.owners, summary.stars) == (4, 2, 957)
+    assert summary.languages == [("Python", 2), ("TypeScript", 1)]
+    assert [r.full_name for r in summary.largest] == ["acme/tools", "acme/web"]
+    assert summary.largest[0].agents_count == 3
+    assert summary.added_by_week == {datetime(2026, 11, 30, tzinfo=UTC): 4}
+
+    starred = await repos.most_starred(3)
+    assert [r.full_name for r in starred] == ["acme/web", "acme/tools", "solo/agent"]
+
+
+def user_doc(username: str, *identities: tuple[str, str]) -> UserDocument:
+    return UserDocument(
+        username=username,
+        username_key=username.lower(),
+        password_hash="scrypt$hash" if not identities else None,
+        identities=[
+            OAuthIdentity(provider=provider, subject=subject, linked_at=NOW)
+            for provider, subject in identities
+        ],
+        created_at=NOW,
+        updated_at=NOW,
+    )
+
+
+async def test_users_are_unique_by_username_and_identity(
+    db: AsyncDatabase[MongoDocument],
+) -> None:
+    users = UserRepository(db)
+    ada = await users.create(user_doc("Ada"))
+    # Password-only accounts have no identities: they must not collide on the identity index.
+    await users.create(user_doc("bob"))
+    google = await users.create(user_doc("carol", ("google", "123")))
+
+    with pytest.raises(UsernameTakenError):
+        await users.create(user_doc("ADA"))
+    with pytest.raises(ConflictError):
+        await users.create(user_doc("dave", ("google", "123")))
+    assert (await users.find_by_username("ada")) == ada
+    assert (await users.get(ada.id)) == ada
+    assert await users.get("not-an-object-id") is None
+    assert (await users.find_by_identity("google", "123")) == google
+    assert await users.find_by_identity("github", "123") is None
+
+
+async def test_record_login_updates_profile(db: AsyncDatabase[MongoDocument]) -> None:
+    users = UserRepository(db)
+    user = await users.create(user_doc("ada", ("google", "1")))
+    later = NOW + timedelta(days=1)
+
+    updated = await users.record_login(user.id, at=later, avatar_url="https://img.example/a")
+
+    assert updated is not None
+    assert updated.last_login_at == later
+    assert updated.avatar_url == "https://img.example/a"
+    assert updated.display_name is None
+
+
+async def test_sessions_are_found_until_they_expire(db: AsyncDatabase[MongoDocument]) -> None:
+    sessions = SessionRepository(db)
+    await sessions.create(
+        SessionDocument(
+            token_hash="h1",  # noqa: S106
+            user_id="u1",
+            created_at=NOW,
+            expires_at=NOW + timedelta(days=1),
+        )
+    )
+
+    assert (await sessions.find_active("h1", now=NOW)) is not None
+    assert await sessions.find_active("h1", now=NOW + timedelta(days=2)) is None
+    await sessions.delete("h1")
+    assert await sessions.find_active("h1", now=NOW) is None

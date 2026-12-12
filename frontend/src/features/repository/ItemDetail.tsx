@@ -6,6 +6,7 @@ import { QueryState } from '../../components/QueryState'
 import { StaleNotice } from '../../components/StaleNotice'
 import { InstallPanel } from './InstallPanel'
 import { ItemDetailSkeleton, MarkdownSkeletonLines } from './ItemDetailSkeleton'
+import { WorkflowDetailsList } from './WorkflowDetailsList'
 import { formatActivityDate } from '../../lib/activity'
 import { categoryLabel, KIND_LABELS, TOOL_LABELS } from '../../lib/catalog'
 
@@ -14,7 +15,7 @@ const MarkdownContent = lazy(() =>
   import('../../components/MarkdownContent').then((m) => ({ default: m.MarkdownContent })),
 )
 
-/** The full text of one skill or agent, with its metadata. */
+/** The full text of one skill, agent or workflow, with its metadata. */
 export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }>) {
   const { data: item, isPending, error } = useItem(kind, id)
   const entries = Object.entries(item?.frontmatter ?? {})
@@ -79,6 +80,7 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
             )}
             <InstallPanel item={item} />
           </header>
+          {item.workflow && <WorkflowDetailsList workflow={item.workflow} />}
           {entries.length > 0 && (
             <section aria-label="Definition metadata">
               <dl className="frontmatter">

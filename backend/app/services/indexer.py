@@ -1,4 +1,5 @@
-"""Write side of the catalog: discovers repositories on GitHub and indexes their skills/agents.
+"""Write side of the catalog: discovers repositories on GitHub and indexes their skills, agents
+and agentic workflows.
 
 Runs as a worker job (see `app.scan`), never inside a user request.
 """
@@ -169,6 +170,7 @@ class IndexerService:
                 full_name,
                 skills=await self._items[ItemKind.SKILL].count_for_repository(full_name),
                 agents=await self._items[ItemKind.AGENT].count_for_repository(full_name),
+                workflows=await self._items[ItemKind.WORKFLOW].count_for_repository(full_name),
             )
         if touched:
             # Only repositories whose counts were just refreshed: a repository cut short while
@@ -190,23 +192,34 @@ class IndexerService:
         return (self._clock() - started_at).total_seconds() >= budget
 
     async def discover_repositories(self) -> list[str]:
-        """Public repositories matching any configured code search query, in discovery order."""
+        """Public repositories matching any configured code search query, in discovery order.
+
+        The repository cap is shared between the queries: each one may fill an equal part of
+        what is left, so a query with many results (e.g. `filename:SKILL.md`) cannot crowd out
+        the ones after it (e.g. agentic workflows). What a query leaves unused goes to the next.
+        """
         found: dict[str, None] = {}
-        for query in self._options.queries:
-            await self._search_query(query, found)
-            if len(found) >= self._options.max_repositories:
+        queries = self._options.queries
+        for position, query in enumerate(queries):
+            remaining = self._options.max_repositories - len(found)
+            if remaining <= 0:
                 break
+            share = max(1, remaining // (len(queries) - position))
+            await self._search_query(query, found, limit=len(found) + share)
         return list(found)[: self._options.max_repositories]
 
-    async def _search_query(self, query: str, found: dict[str, None]) -> None:
-        """Add the public repositories matching `query` to `found`, page by page."""
+    async def _search_query(self, query: str, found: dict[str, None], *, limit: int) -> None:
+        """Add the public repositories matching `query` to `found`, page by page, until it
+        holds `limit` repositories."""
         max_pages = min(self._options.search_max_pages, _SEARCH_MAX_PAGES)
         for page in range(1, max_pages + 1):
             result = await self._github.search_code(query, page=page, per_page=_SEARCH_PAGE_SIZE)
             for item in result.items:
+                if len(found) >= limit:
+                    return
                 if not item.repository.private:
                     found.setdefault(item.repository.full_name, None)
-            if len(found) >= self._options.max_repositories:
+            if len(found) >= limit:
                 return
             if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
                 return
@@ -361,6 +374,7 @@ class IndexerService:
             commit_sha=commit_sha,
             skills_count=counts.get(ItemKind.SKILL, 0),
             agents_count=counts.get(ItemKind.AGENT, 0),
+            workflows_count=counts.get(ItemKind.WORKFLOW, 0),
             indexed_at=now,
             created_at=now,
             updated_at=now,

@@ -29,6 +29,18 @@ from app.models.catalog import UNCATEGORIZED, ItemKind, ModelFamily, Tool
         ("AGENTS.md", None),
         ("docs/guide.md", None),
         (".claude/agents/script.py", None),
+        (
+            ".github/workflows/daily-triage.md",
+            Candidate(ItemKind.WORKFLOW, Tool.GITHUB_AGENTIC_WORKFLOWS),
+        ),
+        (
+            "packages/web/.github/workflows/Docs.MD",
+            Candidate(ItemKind.WORKFLOW, Tool.GITHUB_AGENTIC_WORKFLOWS),
+        ),
+        (".github/workflows/shared/mcp.md", None),
+        (".github/workflows/README.md", None),
+        (".github/workflows/ci.lock.yml", None),
+        (".github/workflows/ci.yml", None),
     ],
 )
 def test_detect_candidate(path: str, expected: Candidate | None) -> None:
@@ -161,3 +173,115 @@ def test_content_hash_ignores_frontmatter_and_case_of_name() -> None:
 
     assert content_hash("A11y-Audit", "Body\n") == content_hash("a11y-audit", "Body")
     assert content_hash("a11y-audit", "Body") != content_hash("a11y-audit", "Other body")
+
+
+WORKFLOW_CANDIDATE = Candidate(ItemKind.WORKFLOW, Tool.GITHUB_AGENTIC_WORKFLOWS)
+
+WORKFLOW = """---
+description: Triage new issues and label them.
+on:
+  issues:
+    types: [opened]
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+  stop-after: +30d
+  reaction: eyes
+permissions:
+  contents: read
+  issues: read
+engine:
+  id: claude
+  model: claude-sonnet-4
+tools:
+  github:
+    toolsets: [issues]
+  web-fetch:
+safe-outputs:
+  add-labels:
+    allowed: [bug]
+  add-comment:
+  staged: true
+  github-token: ${{ secrets.TOKEN }}
+labels: [triage, issues]
+---
+
+# Issue Triage
+
+Read the issue and add a label.
+"""
+
+
+def test_parse_workflow_reads_triggers_engine_tools_and_outputs() -> None:
+    fields = parse_definition(".github/workflows/issue-triage.md", WORKFLOW, WORKFLOW_CANDIDATE)
+
+    assert fields is not None
+    assert fields.name == "Issue Triage"
+    assert fields.description == "Triage new issues and label them."
+    assert fields.tags == ["triage", "issues"]
+    assert fields.tool == Tool.GITHUB_AGENTIC_WORKFLOWS
+    assert fields.model == "claude-sonnet-4"
+    assert fields.model_family == ModelFamily.CLAUDE
+    assert fields.frontmatter["on"] == (
+        "issues: {types: [opened]}, schedule: [{cron: 0 9 * * 1}], workflow_dispatch, "
+        "stop-after: +30d, reaction: eyes"
+    )
+    assert fields.workflow is not None
+    assert fields.workflow.triggers == ["issues", "schedule", "workflow_dispatch"]
+    assert fields.workflow.schedules == ["0 9 * * 1"]
+    assert fields.workflow.engine == "claude"
+    assert fields.workflow.tools == ["github", "web-fetch"]
+    assert fields.workflow.safe_outputs == ["add-labels", "add-comment"]
+    assert fields.workflow.permissions == {"contents": "read", "issues": "read"}
+
+
+@pytest.mark.parametrize(
+    ("engine", "family"),
+    [
+        ("", ModelFamily.COPILOT),
+        ("engine: copilot\n", ModelFamily.COPILOT),
+        ("engine: claude\n", ModelFamily.CLAUDE),
+        ("engine: codex\n", ModelFamily.GPT),
+        ("engine: gemini\n", ModelFamily.GEMINI),
+        ("engine: copilot\nmodel: gpt-5\n", ModelFamily.GPT),
+    ],
+)
+def test_workflow_model_family_follows_its_engine(engine: str, family: ModelFamily) -> None:
+    text = f"---\non: issues\n{engine}---\nDo it."
+
+    fields = parse_definition(".github/workflows/x.md", text, WORKFLOW_CANDIDATE)
+
+    assert fields is not None and fields.model_family == family
+
+
+def test_workflow_shorthand_triggers() -> None:
+    daily = parse_definition(
+        ".github/workflows/report.md",
+        "---\non: daily\npermissions: read-all\n---\nReport.",
+        WORKFLOW_CANDIDATE,
+    )
+    events = parse_definition(
+        ".github/workflows/report.md",
+        "---\non: [push, pull_request]\n---\nCheck.",
+        WORKFLOW_CANDIDATE,
+    )
+
+    assert daily is not None and daily.workflow is not None
+    assert (daily.workflow.triggers, daily.workflow.schedules) == (["schedule"], ["daily"])
+    assert daily.workflow.permissions == {"all": "read-all"}
+    assert daily.name == "report"
+    assert events is not None and events.workflow is not None
+    assert events.workflow.triggers == ["push", "pull_request"]
+
+
+def test_markdown_without_triggers_is_not_a_workflow() -> None:
+    notes = "---\ntitle: Notes\n---\n# Notes"
+
+    assert parse_definition(".github/workflows/notes.md", notes, WORKFLOW_CANDIDATE) is None
+    assert parse_definition(".github/workflows/plain.md", "# Plain", WORKFLOW_CANDIDATE) is None
+
+
+def test_quoted_on_key_is_read_too() -> None:
+    frontmatter, _ = split_frontmatter('---\n"on": issues\n---\nx')
+
+    assert frontmatter == {"on": "issues"}

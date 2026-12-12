@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.core.errors import (
+    ConflictError,
     DomainError,
     DownloadTooLargeError,
     NotFoundError,
@@ -19,6 +20,7 @@ from app.models.errors import ErrorDetail, ErrorResponse
 _DOMAIN_STATUS: dict[type[DomainError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
+    ConflictError: status.HTTP_409_CONFLICT,
     ScanFailedError: status.HTTP_502_BAD_GATEWAY,
     ScanNotConfiguredError: status.HTTP_503_SERVICE_UNAVAILABLE,
     DownloadTooLargeError: status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -38,7 +40,11 @@ def _error(status_code: int, code: str, message: str) -> JSONResponse:
 
 async def _domain_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)  # noqa: S101
-    status_code = _DOMAIN_STATUS.get(type(exc), status.HTTP_400_BAD_REQUEST)
+    # Subclasses (e.g. `UsernameTakenError`) share the status of the closest mapped base class.
+    status_code = next(
+        (_DOMAIN_STATUS[cls] for cls in type(exc).__mro__ if cls in _DOMAIN_STATUS),
+        status.HTTP_400_BAD_REQUEST,
+    )
     return _error(status_code, exc.code, exc.message)
 
 

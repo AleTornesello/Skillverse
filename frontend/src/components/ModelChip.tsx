@@ -30,7 +30,9 @@ interface ModelChipProps {
 /** A colored chip with the logo of the AI model family an item is made for. */
 export function ModelChip({ family, labelled = false, model, label }: Readonly<ModelChipProps>) {
   const name = label ?? MODEL_FAMILY_LABELS[family]
-  const description = model && family !== 'unknown' ? `${name} · ${model}` : name
+  // A model that only repeats the family (a workflow's `engine: claude`) adds nothing.
+  const redundant = model?.toLowerCase() === MODEL_FAMILY_LABELS[family].toLowerCase()
+  const description = model && !redundant && family !== 'unknown' ? `${name} · ${model}` : name
   if (!labelled) {
     return (
       <span

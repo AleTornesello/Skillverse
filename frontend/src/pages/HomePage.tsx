@@ -12,7 +12,8 @@ export function HomePage() {
           Welcome to <span className="text-gradient">Skillverse</span>
         </h1>
         <p className="hero__tagline">
-          Discover and browse AI agents and skills published in public GitHub repositories.
+          Discover and browse AI agents, skills and agentic workflows published in public GitHub
+          repositories.
         </p>
         <div className="hero__actions">
           <Link to="/agents" className="btn btn--primary btn--lg">
@@ -60,7 +61,28 @@ export function HomePage() {
               Browse skills →
             </span>
           </Link>
+          <Link to="/workflows" className="kind-picker__option surface surface--interactive">
+            <span className="kind-picker__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <circle cx="6" cy="6" r="2.5" />
+                <circle cx="6" cy="18" r="2.5" />
+                <circle cx="18" cy="12" r="2.5" />
+                <path d="M6 8.5v7M8.5 6H12a3 3 0 0 1 3 3v.5M15 14.5v.5a3 3 0 0 1-3 3H8.5" />
+              </svg>
+            </span>
+            <span className="kind-picker__title">Workflows</span>
+            <span className="kind-picker__text">
+              GitHub Agentic Workflows: plain-language automations that an AI agent runs in GitHub
+              Actions.
+            </span>
+            <span className="kind-picker__cta" aria-hidden="true">
+              Browse workflows →
+            </span>
+          </Link>
         </div>
+        <p className="home__stats-link">
+          Curious how big the catalog is? <Link to="/stats">See the platform stats</Link>
+        </p>
       </section>
     </main>
   )

@@ -1,21 +1,29 @@
 """FastAPI dependencies that wire repositories and services for request handlers."""
 
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
+from app.core.errors import UnauthorizedError
 from app.db.client import MongoDocument
 from app.integrations.github.client import GitHubClient
+from app.integrations.oauth.base import OAuthProvider
+from app.models.auth import UserRead
 from app.models.catalog import ItemKind
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
+from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
+from app.repositories.users import UserRepository
+from app.services.auth import AuthService
 from app.services.catalog import CatalogService
 from app.services.downloads import DownloadLimits, DownloadService
 from app.services.index_jobs import IndexJobService
+from app.services.stats import StatsService
 
 
 def get_db(request: Request) -> AsyncDatabase[MongoDocument]:
@@ -69,3 +77,75 @@ def get_index_job_service(
 
 
 IndexJobServiceDep = Annotated[IndexJobService, Depends(get_index_job_service)]
+
+
+def get_stats_service(
+    db: Annotated[AsyncDatabase[MongoDocument], Depends(get_db)],
+) -> StatsService:
+    return StatsService(
+        items={kind: ItemRepository(db, kind) for kind in ItemKind},
+        repositories=SourceRepositoryRepository(db),
+    )
+
+
+StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]
+
+
+def site_url(request: Request, settings: SettingsDep) -> str:
+    """Absolute base URL of the web app, without a trailing slash."""
+    if settings.public_site_url:
+        return settings.public_site_url.rstrip("/")
+    if settings.vercel_project_production_url:
+        return f"https://{settings.vercel_project_production_url.strip('/')}"
+    return str(request.base_url).rstrip("/")
+
+
+SiteUrlDep = Annotated[str, Depends(site_url)]
+
+
+# Cookie holding the session token. HttpOnly, so page scripts never see it.
+SESSION_COOKIE = "skillverse_session"
+
+
+def get_oauth_providers(request: Request) -> dict[str, OAuthProvider]:
+    return cast(dict[str, OAuthProvider], request.app.state.oauth_providers)
+
+
+def get_auth_service(
+    db: DatabaseDep,
+    settings: SettingsDep,
+    providers: Annotated[dict[str, OAuthProvider], Depends(get_oauth_providers)],
+) -> AuthService:
+    secret = settings.auth_secret.get_secret_value() if settings.auth_secret else None
+    return AuthService(
+        UserRepository(db),
+        SessionRepository(db),
+        session_ttl=timedelta(days=settings.auth_session_days),
+        providers=providers,
+        state_secret=secret,
+    )
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+async def get_current_user(request: Request, service: AuthServiceDep) -> UserRead | None:
+    """The signed-in user, or None for anonymous visitors. Browsing never requires sign-in."""
+    return await service.current_user(request.cookies.get(SESSION_COOKIE))
+
+
+CurrentUserDep = Annotated[UserRead | None, Depends(get_current_user)]
+
+
+async def require_user(user: CurrentUserDep) -> UserRead:
+    """Guard for user-only endpoints: answers 401 `unauthorized` to anonymous visitors.
+
+    Use `user: RequiredUserDep` as a parameter, or `dependencies=[Depends(require_user)]` on a
+    route or router that does not need the user itself.
+    """
+    if user is None:
+        raise UnauthorizedError("Sign in to do this")
+    return user
+
+
+RequiredUserDep = Annotated[UserRead, Depends(require_user)]

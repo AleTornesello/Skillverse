@@ -13,6 +13,7 @@ from app.models.catalog import (
     ModelFamily,
     RepositoryDocument,
     Tool,
+    WorkflowDetails,
 )
 from app.services.catalog import CatalogService, category_display_name
 from tests.fakes import FakeItemRepository, FakeSourceRepositoryRepository
@@ -67,6 +68,19 @@ async def data() -> tuple[dict[ItemKind, FakeItemRepository], FakeSourceReposito
     ]:
         await items[ItemKind.AGENT].upsert(doc)
     await items[ItemKind.SKILL].upsert(item("pdf", category="documents"))
+    await items[ItemKind.WORKFLOW].upsert(
+        item("issue-triage", category="issue-triage", family=ModelFamily.COPILOT).model_copy(
+            update={
+                "tool": Tool.GITHUB_AGENTIC_WORKFLOWS,
+                "workflow": WorkflowDetails(
+                    triggers=["issues"],
+                    engine="copilot",
+                    tools=["github"],
+                    safe_outputs=["add-labels"],
+                ),
+            }
+        )
+    )
     repositories = FakeSourceRepositoryRepository()
     await repositories.upsert(
         RepositoryDocument(
@@ -82,6 +96,7 @@ async def data() -> tuple[dict[ItemKind, FakeItemRepository], FakeSourceReposito
             commit_sha="sha1",
             skills_count=1,
             agents_count=3,
+            workflows_count=1,
             indexed_at=NOW,
             created_at=NOW,
             updated_at=NOW,
@@ -316,6 +331,57 @@ def test_get_item_returns_full_text(api: TestClient) -> None:
     assert body["kind"] == "skill"
 
 
+def test_list_workflows_with_their_details(api: TestClient) -> None:
+    response = api.get("/api/v1/workflows", params={"model_family": "copilot"})
+
+    assert response.status_code == 200
+    [workflow] = response.json()["items"]
+    assert workflow["name"] == "issue-triage"
+    assert workflow["kind"] == "workflow"
+    assert workflow["tool"] == "github-agentic-workflows"
+    assert workflow["workflow"]["triggers"] == ["issues"]
+    assert workflow["workflow"]["engine"] == "copilot"
+
+
+def test_list_workflows_rejects_oversized_page(api: TestClient) -> None:
+    response = api.get("/api/v1/workflows", params={"page_size": 101})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+
+
+def test_get_workflow(api: TestClient) -> None:
+    item_id = api.get("/api/v1/workflows").json()["items"][0]["id"]
+
+    body = api.get(f"/api/v1/workflows/{item_id}").json()
+
+    assert body["kind"] == "workflow"
+    assert body["workflow"]["safe_outputs"] == ["add-labels"]
+
+
+def test_get_workflow_not_found(api: TestClient) -> None:
+    response = api.get(f"/api/v1/workflows/{999:024x}")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_skills_have_no_workflow_details(api: TestClient) -> None:
+    assert api.get("/api/v1/skills").json()["items"][0]["workflow"] is None
+
+
+def test_list_workflow_categories(api: TestClient) -> None:
+    response = api.get("/api/v1/categories", params={"kind": "workflow"})
+
+    assert response.status_code == 200
+    assert [c["slug"] for c in response.json()["items"]] == ["issue-triage"]
+
+
+def test_repository_workflows(api: TestClient) -> None:
+    assert names(api.get("/api/v1/repositories/acme/tools/workflows").json()) == ["issue-triage"]
+    assert api.get("/api/v1/repositories/acme/tools").json()["workflows_count"] == 1
+
+
 def test_get_item_not_found(api: TestClient) -> None:
     response = api.get("/api/v1/agents/unknown")
 
@@ -364,6 +430,9 @@ def test_catalog_endpoints_are_in_openapi_schema(api: TestClient) -> None:
         "/api/v1/repositories/{owner}/{name}",
         "/api/v1/repositories/{owner}/{name}/skills",
         "/api/v1/repositories/{owner}/{name}/agents",
+        "/api/v1/workflows",
+        "/api/v1/workflows/{item_id}",
+        "/api/v1/repositories/{owner}/{name}/workflows",
     ]:
         assert path in paths
 

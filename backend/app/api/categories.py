@@ -12,7 +12,7 @@ router = APIRouter(prefix="/categories", tags=["categories"])
 @router.get(
     "",
     response_model=Page[CategoryRead],
-    summary="List the categories of skills or agents, with item counts",
+    summary="List the categories of skills, agents or workflows, with item counts",
     description=(
         "With filters, only categories holding a matching item are listed, and each count is "
         "the number of matching items."
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/categories", tags=["categories"])
 async def list_categories(
     service: CatalogServiceDep,
     pagination: PaginationDep,
-    kind: Annotated[ItemKind, Query(description="Whether to list skill or agent categories")],
+    kind: Annotated[ItemKind, Query(description="Which kind of item to list the categories of")],
     item_filter: ItemFilterDep,
 ) -> Page[CategoryRead]:
     return await service.list_categories(

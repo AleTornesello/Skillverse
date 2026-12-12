@@ -1,4 +1,4 @@
-"""Browse endpoints for skills and agents: `/skills`, `/skills/{id}`, `/agents`, `/agents/{id}`."""
+"""Browse endpoints for each item kind: `/skills`, `/agents`, `/workflows` and `/{kind}s/{id}`."""
 
 from dataclasses import replace
 from enum import StrEnum
@@ -70,11 +70,11 @@ def create_items_router(kind: ItemKind) -> APIRouter:
     async def get_item(item_id: str, service: CatalogServiceDep) -> CatalogItemRead:
         return await service.get_item(kind, item_id)
 
-    file_description = (
-        "a zip of the skill's folder, with the folder at the archive's root"
-        if kind is ItemKind.SKILL
-        else "the agent's definition file"
-    )
+    file_description = {
+        ItemKind.SKILL: "a zip of the skill's folder, with the folder at the archive's root",
+        ItemKind.AGENT: "the agent's definition file",
+        ItemKind.WORKFLOW: "the workflow's Markdown file, to compile with `gh aw compile`",
+    }[kind]
     file_media_types = (
         ["application/zip"]
         if kind is ItemKind.SKILL

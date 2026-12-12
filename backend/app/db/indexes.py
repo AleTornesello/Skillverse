@@ -68,15 +68,40 @@ def _item_indexes() -> list[IndexModel]:
 INDEXES: dict[str, list[IndexModel]] = {
     collections.SKILLS: _item_indexes(),
     collections.AGENTS: _item_indexes(),
+    collections.WORKFLOWS: _item_indexes(),
     collections.REPOSITORIES: [
         IndexModel([("full_name", ASCENDING)], unique=True),
+        # Most starred repositories (stats page).
+        IndexModel([("stars", DESCENDING), ("full_name", ASCENDING)]),
         # Clean-up of repositories left without items.
-        IndexModel([("skills_count", ASCENDING), ("agents_count", ASCENDING)]),
+        IndexModel(
+            [
+                ("skills_count", ASCENDING),
+                ("agents_count", ASCENDING),
+                ("workflows_count", ASCENDING),
+            ]
+        ),
     ],
     collections.INDEX_JOBS: [
         IndexModel([("started_at", DESCENDING)]),
         # Last finished scan (shown in the web app's top bar).
         IndexModel([("status", ASCENDING), ("finished_at", DESCENDING)]),
+    ],
+    collections.USERS: [
+        # Sign-in by username, case-insensitive.
+        IndexModel([("username_key", ASCENDING)], unique=True),
+        # Sign-in through an OAuth provider. Partial, so accounts without any linked provider
+        # do not collide on a missing key.
+        IndexModel(
+            [("identities.provider", ASCENDING), ("identities.subject", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"identities.subject": {"$exists": True}},
+        ),
+    ],
+    collections.SESSIONS: [
+        IndexModel([("token_hash", ASCENDING)], unique=True),
+        # Expired sessions are deleted by MongoDB.
+        IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
     ],
 }
 

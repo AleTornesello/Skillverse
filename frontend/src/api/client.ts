@@ -1,4 +1,4 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
 export class ApiError extends Error {
   readonly status: number
@@ -69,4 +69,23 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
     )
   }
   return body as T
+}
+
+/**
+ * POST JSON to the API (`body` omitted: no request body). Resolves to `undefined` for a
+ * `204 No Content` answer. Session cookies go along: the API is on the same origin.
+ */
+export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers:
+      body === undefined
+        ? { Accept: 'application/json' }
+        : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw await errorFrom(response)
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
 }

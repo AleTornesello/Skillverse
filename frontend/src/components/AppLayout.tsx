@@ -1,7 +1,10 @@
 import { Link, NavLink, Outlet } from 'react-router'
 
+import { UserMenu } from '../features/auth/UserMenu'
 import { BrandMark } from './BrandMark'
+import { MAIN_NAV } from '../lib/navigation'
 import { LastScan } from './LastScan'
+import { MobileNav } from './MobileNav'
 import { ScrollToTop } from './ScrollToTop'
 import { ThemeToggle } from './ThemeToggle'
 
@@ -17,11 +20,16 @@ export function AppLayout() {
             <span>Skillverse</span>
           </Link>
           <nav aria-label="Main" className="topbar__nav">
-            <NavLink to="/agents">Agents</NavLink>
-            <NavLink to="/skills">Skills</NavLink>
+            {MAIN_NAV.map((link) => (
+              <NavLink key={link.to} to={link.to}>
+                {link.label}
+              </NavLink>
+            ))}
           </nav>
+          <MobileNav />
           <LastScan />
           <ThemeToggle />
+          <UserMenu />
         </div>
       </header>
       <Outlet />

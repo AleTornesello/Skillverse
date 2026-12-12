@@ -16,14 +16,20 @@ from html import escape
 from typing import Annotated
 from xml.sax.saxutils import escape as xml_escape
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pymongo.errors import PyMongoError
 
-from app.api.dependencies import CatalogServiceDep, SettingsDep
+from app.api.dependencies import CatalogServiceDep, SiteUrlDep
 from app.core.errors import NotFoundError
 from app.models.catalog import ItemKind
-from app.services.page_meta import KIND_PATHS, SITE_NAME, PageMeta, PageMetaService
+from app.services.page_meta import (
+    KIND_PATHS,
+    SITE_NAME,
+    STATS_PATH,
+    PageMeta,
+    PageMetaService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,18 +63,6 @@ _SHELL = """<!doctype html>
   </body>
 </html>
 """
-
-
-def site_url(request: Request, settings: SettingsDep) -> str:
-    """Absolute base URL of the web app, without a trailing slash."""
-    if settings.public_site_url:
-        return settings.public_site_url.rstrip("/")
-    if settings.vercel_project_production_url:
-        return f"https://{settings.vercel_project_production_url.strip('/')}"
-    return str(request.base_url).rstrip("/")
-
-
-SiteUrlDep = Annotated[str, Depends(site_url)]
 
 
 def get_page_meta_service(catalog: CatalogServiceDep) -> PageMetaService:
@@ -176,6 +170,10 @@ def create_pages_router(index_html: str | None) -> APIRouter:
 
     for kind in ItemKind:
         add_kind_routes(kind)
+
+    @router.get(STATS_PATH)
+    async def stats_page(base_url: SiteUrlDep, service: PageMetaServiceDep) -> HTMLResponse:
+        return page(service.stats(), base_url)
 
     @router.get("/repositories/{owner}/{name}")
     async def repository_page(

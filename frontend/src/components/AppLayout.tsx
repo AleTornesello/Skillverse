@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router'
 
+import { UserMenu } from '../features/auth/UserMenu'
 import { BrandMark } from './BrandMark'
 import { LastScan } from './LastScan'
 import { ScrollToTop } from './ScrollToTop'
@@ -23,6 +24,7 @@ export function AppLayout() {
           </nav>
           <LastScan />
           <ThemeToggle />
+          <UserMenu />
         </div>
       </header>
       <Outlet />

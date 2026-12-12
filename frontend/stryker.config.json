@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation testing (see README, 'Mutation testing'). Only logic in src/lib and hooks is mutated; components, pages, the API client and data-only modules are left out.",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": [
+    "src/lib/**/*.ts",
+    "src/features/**/use*.ts",
+    "!src/lib/**/*.test.ts",
+    "!src/lib/languageLogos.ts",
+    "!src/lib/modelLogos.ts",
+    "!src/lib/legal.ts",
+    "!src/lib/navigation.ts",
+    "!src/lib/queryClient.ts"
+  ],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "htmlReporter": { "fileName": "reports/mutation/index.html" },
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "thresholds": { "high": 80, "low": 60, "break": null },
+  "tempDirName": ".stryker-tmp"
+}

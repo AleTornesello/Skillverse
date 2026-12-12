@@ -26,3 +26,6 @@ class SessionRepository:
 
     async def delete(self, token_hash: str) -> None:
         await self._collection.delete_one({"token_hash": token_hash})
+
+    async def delete_for_user(self, user_id: str) -> None:
+        await self._collection.delete_many({"user_id": user_id})

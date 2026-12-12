@@ -143,6 +143,8 @@
 
   --color-success: var(--sv-green-400);
   --color-danger: var(--sv-red-400);
+  /* Background of destructive buttons, under white text (both themes). */
+  --color-danger-solid: var(--sv-red-600);
   --color-warning: var(--sv-amber-400);
   --color-star: var(--sv-yellow-400);
   --color-star-soft: color-mix(in srgb, var(--sv-yellow-400) 14%, transparent);
@@ -185,6 +187,7 @@
 
   --color-success: var(--sv-green-600);
   --color-danger: var(--sv-red-600);
+  --color-danger-solid: var(--sv-red-600);
   --color-warning: var(--sv-amber-600);
   /* Gold rather than bright yellow so the count keeps 4.5:1 contrast on white. */
   --color-star: var(--sv-gold-700);

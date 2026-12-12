@@ -1,6 +1,10 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 
 import { AppLayout } from './components/AppLayout'
+import { RequireAuth } from './features/auth/RequireAuth'
+import { AccountPage } from './pages/AccountPage'
+import { PrivacyPage } from './pages/PrivacyPage'
+import { TermsPage } from './pages/TermsPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { CategoryItemsPage } from './pages/CategoryItemsPage'
 import { RepositoryPage } from './pages/RepositoryPage'
@@ -15,8 +19,18 @@ export const routes = [
     children: [
       { path: '/', element: <HomePage /> },
       { path: '/stats', element: <StatsPage /> },
+      { path: '/privacy', element: <PrivacyPage /> },
+      { path: '/terms', element: <TermsPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
+      {
+        path: '/account',
+        element: (
+          <RequireAuth>
+            <AccountPage />
+          </RequireAuth>
+        ),
+      },
       { path: '/:kind', element: <CategoriesPage /> },
       { path: '/:kind/categories/:category', element: <CategoryItemsPage /> },
       { path: '/repositories/:owner/:name', element: <RepositoryPage /> },

@@ -35,6 +35,10 @@ export function AppLayout() {
       <Outlet />
       <footer className="footer">
         <p>Skillverse indexes public GitHub repositories. Content belongs to its authors.</p>
+        <nav aria-label="Legal" className="footer__links">
+          <Link to="/privacy">Privacy policy</Link>
+          <Link to="/terms">Terms of use</Link>
+        </nav>
         <p>
           Made with{' '}
           <span role="img" aria-label="love">

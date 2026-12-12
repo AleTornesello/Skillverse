@@ -73,6 +73,19 @@
   box-shadow: 0 10px 32px -8px var(--glow-1);
 }
 
+/* Irreversible actions (e.g. deleting an account) */
+.btn--danger {
+  border-color: transparent;
+  background: var(--color-danger-solid);
+  color: var(--color-text-on-accent);
+}
+
+.btn--danger:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-danger-solid) 85%, #000);
+  color: var(--color-text-on-accent);
+}
+
 .btn--ghost {
   border-color: transparent;
   background: transparent;

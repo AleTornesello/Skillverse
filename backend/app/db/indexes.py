@@ -71,6 +71,8 @@ INDEXES: dict[str, list[IndexModel]] = {
     collections.WORKFLOWS: _item_indexes(),
     collections.REPOSITORIES: [
         IndexModel([("full_name", ASCENDING)], unique=True),
+        # Most starred repositories (stats page).
+        IndexModel([("stars", DESCENDING), ("full_name", ASCENDING)]),
         # Clean-up of repositories left without items.
         IndexModel(
             [

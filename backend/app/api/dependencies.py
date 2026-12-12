@@ -16,6 +16,7 @@ from app.repositories.source_repositories import SourceRepositoryRepository
 from app.services.catalog import CatalogService
 from app.services.downloads import DownloadLimits, DownloadService
 from app.services.index_jobs import IndexJobService
+from app.services.stats import StatsService
 
 
 def get_db(request: Request) -> AsyncDatabase[MongoDocument]:
@@ -69,3 +70,15 @@ def get_index_job_service(
 
 
 IndexJobServiceDep = Annotated[IndexJobService, Depends(get_index_job_service)]
+
+
+def get_stats_service(
+    db: Annotated[AsyncDatabase[MongoDocument], Depends(get_db)],
+) -> StatsService:
+    return StatsService(
+        items={kind: ItemRepository(db, kind) for kind in ItemKind},
+        repositories=SourceRepositoryRepository(db),
+    )
+
+
+StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]

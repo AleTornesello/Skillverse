@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -106,6 +106,48 @@ class FileActivity:
 
     blob_sha: str | None
     last_commit_at: datetime | None
+
+
+@dataclass(frozen=True)
+class CollectionStats:
+    """Counts over the listed (primary) items of one kind, for the stats page."""
+
+    total: int
+    categories: dict[str, int]
+    model_families: dict[str, int]
+    # Per tool, items with at least one copy written for it.
+    tools: dict[str, int]
+    # Per workflow engine (`None` when the workflow names none); empty for other kinds.
+    engines: dict[str | None, int]
+    # Items whose files changed at or after each of the requested times, in the same order.
+    updated_since: list[int]
+    # Items first indexed in each week (keyed by the Monday 00:00 UTC that starts it).
+    added_by_week: dict[datetime, int]
+
+
+def _counts(rows: list[MongoDocument]) -> dict[Any, int]:
+    return {row["_id"]: int(row["count"]) for row in rows}
+
+
+def _group_count(field: str | MongoDocument) -> MongoDocument:
+    return {"$group": {"_id": field, "count": {"$sum": 1}}}
+
+
+# Groups documents by the week their `created_at` falls in (weeks start on Monday, UTC).
+WEEK_OF_CREATION: MongoDocument = {
+    "$dateTrunc": {"date": "$created_at", "unit": "week", "startOfWeek": "monday"}
+}
+
+
+def week_counts(rows: list[MongoDocument]) -> dict[datetime, int]:
+    """`{week start: count}` from `_group_count(WEEK_OF_CREATION)` rows (UTC, tz-aware)."""
+    counts: dict[datetime, int] = {}
+    for row in rows:
+        week = row["_id"]
+        if isinstance(week, datetime):
+            week = week if week.tzinfo else week.replace(tzinfo=UTC)
+            counts[week] = counts.get(week, 0) + int(row["count"])
+    return counts
 
 
 @dataclass(frozen=True)
@@ -242,6 +284,51 @@ class ItemRepository:
         facet = results[0] if results else {"items": [], "total": []}
         total = facet["total"][0]["value"] if facet["total"] else 0
         return [(str(row["_id"]), int(row["count"])) for row in facet["items"]], total
+
+    async def stats(self, updated_since: list[datetime]) -> CollectionStats:
+        """Totals of the listed items, in one pass over them."""
+        totals: MongoDocument = {"_id": None, "count": {"$sum": 1}}
+        for index, since in enumerate(updated_since):
+            # A missing date sorts before every date, so it never counts as recent.
+            recent = {"$cond": [{"$gte": ["$last_activity_at", since]}, 1, 0]}
+            totals[f"since_{index}"] = {"$sum": recent}
+        facets: MongoDocument = {
+            "totals": [{"$group": totals}],
+            "categories": [_group_count("$category")],
+            "model_families": [{"$unwind": "$model_families"}, _group_count("$model_families")],
+            "tools": [{"$unwind": "$tools"}, _group_count("$tools")],
+            "added": [_group_count(WEEK_OF_CREATION)],
+        }
+        if self._kind is ItemKind.WORKFLOW:
+            facets["engines"] = [_group_count("$engine")]
+        pipeline: list[MongoDocument] = [
+            {"$match": {"is_primary": True}},
+            {
+                "$project": {
+                    "category": 1,
+                    "model_families": 1,
+                    "last_activity_at": 1,
+                    "created_at": 1,
+                    # Items stored before variants existed only have their own tool.
+                    "tools": {"$setUnion": [{"$ifNull": ["$variants.tool", []]}, ["$tool"]]},
+                    "engine": {"$ifNull": ["$workflow.engine", None]},
+                }
+            },
+            {"$facet": facets},
+        ]
+        cursor = await self._collection.aggregate(pipeline, allowDiskUse=True)
+        results = await cursor.to_list()
+        facet = results[0] if results else {}
+        row = (facet.get("totals") or [{}])[0]
+        return CollectionStats(
+            total=int(row.get("count", 0)),
+            categories=_counts(facet.get("categories", [])),
+            model_families=_counts(facet.get("model_families", [])),
+            tools=_counts(facet.get("tools", [])),
+            engines=_counts(facet.get("engines", [])),
+            updated_since=[int(row.get(f"since_{i}", 0)) for i in range(len(updated_since))],
+            added_by_week=week_counts(facet.get("added", [])),
+        )
 
     async def upsert(self, document: CatalogItemDocument) -> None:
         fields = document.model_dump(mode="python", exclude={"created_at"})

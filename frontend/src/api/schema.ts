@@ -308,10 +308,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get statistics about the indexed agents, skills, workflows and repositories */
+        get: operations["get_platform_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActivityStats
+         * @description Items whose files changed on GitHub within each window (items of unknown date never
+         *     count).
+         */
+        ActivityStats: {
+            /** Last 7 Days */
+            last_7_days: number;
+            /** Last 30 Days */
+            last_30_days: number;
+            /** Last 90 Days */
+            last_90_days: number;
+            /** Last 365 Days */
+            last_365_days: number;
+        };
         /**
          * CatalogItemRead
          * @description Full item, including the definition text.
@@ -404,6 +436,15 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** CategoryStats */
+        CategoryStats: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -414,6 +455,26 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
+        };
+        /**
+         * GrowthPoint
+         * @description Catalog size at the end of one week: items and repositories first indexed by then that
+         *     are still in the catalog (removed ones are not counted back).
+         */
+        GrowthPoint: {
+            /**
+             * Week Start
+             * Format: date-time
+             */
+            week_start: string;
+            /** Skills */
+            skills: number;
+            /** Agents */
+            agents: number;
+            /** Workflows */
+            workflows: number;
+            /** Repositories */
+            repositories: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -484,12 +545,33 @@ export interface components {
             /** Last Commit At */
             last_commit_at?: string | null;
         };
+        /** KindStats */
+        KindStats: {
+            kind: components["schemas"]["ItemKind"];
+            /** Count */
+            count: number;
+            /** Categories */
+            categories: number;
+        };
         /**
          * ModelFamily
          * @description The AI model family an item targets (from its `model` field or its tool).
          * @enum {string}
          */
         ModelFamily: "claude" | "gpt" | "gemini" | "deepseek" | "qwen" | "llama" | "mistral" | "grok" | "copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "unknown";
+        /** ModelFamilyStats */
+        ModelFamilyStats: {
+            model_family: components["schemas"]["ModelFamily"];
+            /** Count */
+            count: number;
+        };
+        /** NamedCount */
+        NamedCount: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
         /** Page[CatalogItemSummary] */
         Page_CatalogItemSummary_: {
             /** Items */
@@ -511,6 +593,41 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /** PlatformStatsRead */
+        PlatformStatsRead: {
+            /** Items Total */
+            items_total: number;
+            /** Repositories Total */
+            repositories_total: number;
+            /** Owners Total */
+            owners_total: number;
+            /** Stars Total */
+            stars_total: number;
+            /** Kinds */
+            kinds: components["schemas"]["KindStats"][];
+            /** Top Categories */
+            top_categories: components["schemas"]["CategoryStats"][];
+            /** Model Families */
+            model_families: components["schemas"]["ModelFamilyStats"][];
+            /** Tools */
+            tools: components["schemas"]["ToolStats"][];
+            /** Workflow Engines */
+            workflow_engines: components["schemas"]["NamedCount"][];
+            /** Languages */
+            languages: components["schemas"]["NamedCount"][];
+            activity: components["schemas"]["ActivityStats"];
+            /** Growth */
+            growth: components["schemas"]["GrowthPoint"][];
+            /** Most Starred Repositories */
+            most_starred_repositories: components["schemas"]["RepositoryStats"][];
+            /** Largest Repositories */
+            largest_repositories: components["schemas"]["RepositoryStats"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
         };
         /** RepositoryRead */
         RepositoryRead: {
@@ -549,12 +666,36 @@ export interface components {
              */
             indexed_at: string;
         };
+        /** RepositoryStats */
+        RepositoryStats: {
+            /** Full Name */
+            full_name: string;
+            /** Stars */
+            stars: number;
+            /** Language */
+            language: string | null;
+            /** Skills Count */
+            skills_count: number;
+            /** Agents Count */
+            agents_count: number;
+            /**
+             * Workflows Count
+             * @default 0
+             */
+            workflows_count: number;
+        };
         /**
          * Tool
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
          * @enum {string}
          */
         Tool: "claude-code" | "codex" | "gemini-cli" | "github-copilot" | "cursor" | "opencode" | "qoder" | "antigravity" | "windsurf" | "github-agentic-workflows" | "unknown";
+        /** ToolStats */
+        ToolStats: {
+            tool: components["schemas"]["Tool"];
+            /** Count */
+            count: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1337,6 +1478,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_platform_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformStatsRead"];
                 };
             };
         };

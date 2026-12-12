@@ -21,13 +21,17 @@ from app.models.catalog import (
     Tool,
 )
 from app.models.index_job import IndexJobDocument, IndexJobRead, IndexJobStats, IndexJobStatus
+from app.models.stats import RepositoryStats
 from app.repositories.items import (
+    CollectionStats,
     FileActivity,
     ItemFilter,
     ItemSort,
     MissingActivity,
     StoredVariant,
 )
+from app.repositories.source_repositories import RepositoriesSummary
+from app.services.stats import week_start
 
 _NO_DATE = datetime.min.replace(tzinfo=UTC)
 
@@ -117,6 +121,38 @@ class FakeItemRepository:
                 counts[doc.category] = counts.get(doc.category, 0) + 1
         rows = sorted(counts.items())
         return rows[skip : skip + limit], len(rows)
+
+    async def stats(self, updated_since: list[datetime]) -> CollectionStats:
+        docs = [doc for doc in self.documents.values() if doc.is_primary]
+
+        def count(keys: list[Any]) -> dict[Any, int]:
+            counts: dict[Any, int] = {}
+            for key in keys:
+                counts[key] = counts.get(key, 0) + 1
+            return counts
+
+        return CollectionStats(
+            total=len(docs),
+            categories=count([doc.category for doc in docs]),
+            model_families=count([f.value for doc in docs for f in doc.model_families]),
+            tools=count(
+                [t.value for doc in docs for t in {doc.tool, *(v.tool for v in doc.variants)}]
+            ),
+            engines=count(
+                [doc.workflow.engine if doc.workflow else None for doc in docs]
+                if self.kind is ItemKind.WORKFLOW
+                else []
+            ),
+            updated_since=[
+                sum(
+                    1
+                    for doc in docs
+                    if doc.last_activity_at is not None and doc.last_activity_at >= since
+                )
+                for since in updated_since
+            ],
+            added_by_week=count([week_start(doc.created_at) for doc in docs]),
+        )
 
     async def upsert(self, document: CatalogItemDocument) -> None:
         item_id = self._id_for(document.repo_full_name, document.path)
@@ -235,6 +271,18 @@ class FakeItemRepository:
             )
 
 
+def _count_weeks(moments: list[datetime]) -> dict[datetime, int]:
+    counts: dict[datetime, int] = {}
+    for moment in moments:
+        week = week_start(moment)
+        counts[week] = counts.get(week, 0) + 1
+    return counts
+
+
+def _repository_stats(doc: RepositoryDocument) -> RepositoryStats:
+    return RepositoryStats.model_validate(doc.model_dump())
+
+
 class FakeSourceRepositoryRepository:
     def __init__(self) -> None:
         self.documents: dict[str, RepositoryDocument] = {}
@@ -248,6 +296,30 @@ class FakeSourceRepositoryRepository:
 
     async def list_stars(self) -> list[tuple[str, int]]:
         return [(name, doc.stars) for name, doc in self.documents.items()]
+
+    async def most_starred(self, limit: int) -> list[RepositoryStats]:
+        docs = sorted(self.documents.values(), key=lambda d: (-d.stars, d.full_name))
+        return [_repository_stats(doc) for doc in docs[:limit]]
+
+    async def summary(self, *, limit: int) -> RepositoriesSummary:
+        docs = list(self.documents.values())
+        languages: dict[str, int] = {}
+        for doc in docs:
+            if doc.language is not None:
+                languages[doc.language] = languages.get(doc.language, 0) + 1
+
+        def size(doc: RepositoryDocument) -> int:
+            return doc.skills_count + doc.agents_count + doc.workflows_count
+
+        largest = sorted(docs, key=lambda d: (-size(d), -d.stars, d.full_name))
+        return RepositoriesSummary(
+            total=len(docs),
+            owners=len({doc.owner for doc in docs}),
+            stars=sum(doc.stars for doc in docs),
+            languages=sorted(languages.items(), key=lambda p: (-p[1], p[0]))[:limit],
+            largest=[_repository_stats(doc) for doc in largest[:limit]],
+            added_by_week=_count_weeks([doc.created_at for doc in docs]),
+        )
 
     async def get_index_state(self, full_name: str) -> tuple[str, list[str]] | None:
         doc = self.documents.get(full_name)

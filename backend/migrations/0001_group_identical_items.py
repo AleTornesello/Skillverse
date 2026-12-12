@@ -57,6 +57,7 @@ async def migrate(db: AsyncDatabase[MongoDocument]) -> None:
             full_name,
             skills=await items[ItemKind.SKILL].count_for_repository(full_name),
             agents=await items[ItemKind.AGENT].count_for_repository(full_name),
+            workflows=await items[ItemKind.WORKFLOW].count_for_repository(full_name),
         )
     logger.info("items grouped")
 

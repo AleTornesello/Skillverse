@@ -32,6 +32,34 @@ export function detail(overrides: Partial<CatalogItemRead> = {}): CatalogItemRea
   }
 }
 
+/** An agentic workflow found in `.github/workflows/`, run by Claude on new issues. */
+export function workflowDetail(overrides: Partial<CatalogItemRead> = {}): CatalogItemRead {
+  return detail({
+    id: 'w1',
+    kind: 'workflow',
+    name: 'Issue Triage',
+    description: 'Labels new issues.',
+    category: 'issue-triage',
+    tool: 'github-agentic-workflows',
+    model_family: 'claude',
+    model: 'claude',
+    model_families: ['claude'],
+    path: '.github/workflows/issue-triage.md',
+    html_url: 'https://github.com/acme/tools/blob/sha/.github/workflows/issue-triage.md',
+    frontmatter: { on: 'issues: types: opened', engine: 'claude' },
+    body: '# Issue Triage\n\nLabel the issue.',
+    workflow: {
+      triggers: ['issues', 'schedule'],
+      schedules: ['daily'],
+      engine: 'claude',
+      tools: ['github'],
+      safe_outputs: ['add-labels'],
+      permissions: { issues: 'read' },
+    },
+    ...overrides,
+  })
+}
+
 export const repository: RepositoryRead = {
   full_name: 'acme/tools',
   owner: 'acme',
@@ -45,5 +73,6 @@ export const repository: RepositoryRead = {
   commit_sha: 'sha',
   skills_count: 0,
   agents_count: 2,
+  workflows_count: 0,
   indexed_at: '2026-12-01T00:00:00Z',
 }

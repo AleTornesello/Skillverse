@@ -1,10 +1,11 @@
 # Skillverse
 
-Discover and browse AI agents and skills published in public GitHub repositories.
+Discover and browse AI agents, skills and agentic workflows published in public GitHub
+repositories.
 
 - `backend/`: Python 3.12 + FastAPI, backed by MongoDB. It has two blocks:
   - the **GitHub scanner** (`app/scan.py`, `app/services/indexer.py`, `app/integrations/github/`),
-    a job triggered by cron that finds and indexes skills and agents;
+    a job triggered by cron that finds and indexes skills, agents and agentic workflows;
   - the **web API** (`app/api/`), read-only endpoints used by the web app.
 - `frontend/`: React + TypeScript web app built with Vite.
 
@@ -35,12 +36,22 @@ cd frontend && npm install && npm run dev
 ## GitHub scanner
 
 The scanner discovers public repositories with GitHub code search "dorks" (default:
-`path:.claude/agents` and `filename:SKILL.md`, configurable with `GITHUB_SCAN_QUERIES`), then reads
+`path:.claude/agents`, `filename:SKILL.md` and `path:.github/workflows extension:md`, configurable
+with `GITHUB_SCAN_QUERIES`), then reads
 each repository's tree at the head of its default branch and indexes:
 
 - **skills**: every `SKILL.md` file;
 - **agents**: Markdown files inside an `agents/` directory (e.g. `.claude/agents/*.md`,
-  `.github/agents/*.md`) that have frontmatter with a `name` or `description`.
+  `.github/agents/*.md`) that have frontmatter with a `name` or `description`;
+- **agentic workflows**: [GitHub Agentic Workflows](https://github.github.com/gh-aw/), Markdown
+  files directly in `.github/workflows/` (next to the `.lock.yml` that `gh aw compile` makes from
+  them) whose frontmatter declares `on:`. Their triggers, schedules, engine (`copilot`, `claude`,
+  `codex`, `gemini`), tools, safe outputs and permissions are stored in a `workflow` field; their
+  model family follows the engine (Copilot when none is set). Files in subfolders such as
+  `shared/` are imports, not workflows, and are skipped.
+
+Each query may fill an equal part of `GITHUB_MAX_REPOSITORIES_PER_SCAN` (what one leaves unused
+goes to the next), so a query with many results cannot crowd out the others.
 
 Only files that match at least one query are indexed: each file path is checked against the
 `path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
@@ -89,11 +100,12 @@ For now the trigger is a cron job, for example every six hours:
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/categories?kind=agent\|skill` | Categories with item counts |
-| `GET /api/v1/agents`, `GET /api/v1/skills` | Paginated list; filters `category`, `model_family`, `q`; `sort`; `per_repo` spreads results so one repository cannot fill a page |
-| `GET /api/v1/agents/{id}`, `GET /api/v1/skills/{id}` | One item with its full text |
+| `GET /api/v1/categories?kind=agent\|skill\|workflow` | Categories with item counts |
+| `GET /api/v1/agents`, `GET /api/v1/skills`, `GET /api/v1/workflows` | Paginated list; filters `category`, `model_family`, `q`; `sort`; `per_repo` spreads results so one repository cannot fill a page |
+| `GET /api/v1/{agents,skills,workflows}/{id}` | One item with its full text (workflows also carry `workflow`: triggers, engine, tools…) |
+| `GET /api/v1/{agents,skills,workflows}/{id}/download` | The item's file (a zip of a skill's folder) |
 | `GET /api/v1/repositories/{owner}/{name}` | Project detail |
-| `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`) | The project's items, by category |
+| `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`, `/workflows`) | The project's items, by category |
 
 ## SEO and link previews
 
@@ -106,7 +118,7 @@ fits WhatsApp's 300 KB/600 KB limit and Telegram's large preview).
 - In the browser, `usePageMeta` (`frontend/src/lib/usePageMeta.ts`) updates the tags on each route.
 - Link preview crawlers (WhatsApp, Telegram, Slack, Facebook, X, LinkedIn, Discord…) do not run
   JavaScript, so the API answers the page URLs for them (`backend/app/api/pages.py`): on Vercel,
-  `vercel.json` sends requests from those user agents for `/agents`, `/skills`, category pages
+  `vercel.json` sends requests from those user agents for `/agents`, `/skills`, `/workflows`, category pages
   and project pages to the `api` service. A shared link to one item (`?kind=…&item=…`) previews
   that item. When the API serves the web app itself (`WEB_DIST_DIR`), every visitor gets the app's
   `index.html` with the page's tags filled in.
@@ -155,7 +167,7 @@ Environment variables (Project Settings → Environment Variables):
 | `CRON_SECRET` | yes, for scans | output of `openssl rand -hex 32` |
 | `GITHUB_SCAN_TIME_BUDGET_SECONDS` | recommended | `240` |
 | `GITHUB_MAX_BACKOFF_SECONDS` | recommended | `30` |
-| `GITHUB_SCAN_QUERIES` | no | `path:.claude/agents,filename:SKILL.md` |
+| `GITHUB_SCAN_QUERIES` | no | `path:.claude/agents,filename:SKILL.md,path:.github/workflows extension:md` |
 | `GITHUB_SEARCH_MAX_PAGES` | no | `3` |
 | `GITHUB_MAX_REPOSITORIES_PER_SCAN` | no | `200` |
 | `GITHUB_MAX_FILE_BYTES` | no | `262144` |

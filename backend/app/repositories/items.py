@@ -1,4 +1,4 @@
-"""Data access for indexed skills and agents (`skills` / `agents` collections)."""
+"""Data access for indexed items (`skills` / `agents` / `workflows` collections)."""
 
 import re
 from dataclasses import dataclass
@@ -24,7 +24,11 @@ from app.models.catalog import (
     Tool,
 )
 
-_COLLECTION_BY_KIND = {ItemKind.SKILL: collections.SKILLS, ItemKind.AGENT: collections.AGENTS}
+_COLLECTION_BY_KIND = {
+    ItemKind.SKILL: collections.SKILLS,
+    ItemKind.AGENT: collections.AGENTS,
+    ItemKind.WORKFLOW: collections.WORKFLOWS,
+}
 
 # Fields left out of list responses: the definition text can be large.
 _SUMMARY_PROJECTION = {"body": 0, "frontmatter": 0, "commit_sha": 0}

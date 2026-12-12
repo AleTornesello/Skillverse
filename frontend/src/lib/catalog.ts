@@ -1,16 +1,26 @@
 import type { CatalogItemSummary, ItemKind, ModelFamily, Tool } from '../api/catalog'
 
-export type KindPath = 'skills' | 'agents'
+export type KindPath = 'skills' | 'agents' | 'workflows'
 
-export const KIND_BY_PATH: Record<KindPath, ItemKind> = { skills: 'skill', agents: 'agent' }
-export const PATH_BY_KIND: Record<ItemKind, KindPath> = { skill: 'skills', agent: 'agents' }
-export const KIND_LABELS: Record<ItemKind, { singular: string; plural: string }> = {
-  skill: { singular: 'Skill', plural: 'Skills' },
-  agent: { singular: 'Agent', plural: 'Agents' },
+export const KIND_BY_PATH: Record<KindPath, ItemKind> = {
+  skills: 'skill',
+  agents: 'agent',
+  workflows: 'workflow',
+}
+export const PATH_BY_KIND: Record<ItemKind, KindPath> = {
+  skill: 'skills',
+  agent: 'agents',
+  workflow: 'workflows',
+}
+/** `short` names the kind where space is tight, such as the top bar and the project tabs. */
+export const KIND_LABELS: Record<ItemKind, { singular: string; plural: string; short: string }> = {
+  skill: { singular: 'Skill', plural: 'Skills', short: 'Skills' },
+  agent: { singular: 'Agent', plural: 'Agents', short: 'Agents' },
+  workflow: { singular: 'Agentic workflow', plural: 'Agentic workflows', short: 'Workflows' },
 }
 
 export function kindFromPath(value: string | undefined): ItemKind | undefined {
-  return value === 'skills' || value === 'agents' ? KIND_BY_PATH[value] : undefined
+  return Object.hasOwn(KIND_BY_PATH, value ?? '') ? KIND_BY_PATH[value as KindPath] : undefined
 }
 
 export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {
@@ -46,6 +56,7 @@ export const TOOL_LABELS: Record<Tool, string> = {
   qoder: 'Qoder',
   antigravity: 'Google Antigravity',
   windsurf: 'Windsurf',
+  'github-agentic-workflows': 'GitHub Agentic Workflows',
   unknown: 'Unknown tool',
 }
 

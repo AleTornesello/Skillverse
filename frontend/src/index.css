@@ -204,7 +204,7 @@
 
 .kind-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   gap: var(--space-6);
 }
 
@@ -1032,6 +1032,57 @@
 .frontmatter dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* ---------- Agentic workflow details ---------- */
+
+.workflow-details {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-6) 0 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-inset);
+  font-size: var(--text-sm);
+}
+
+.workflow-details div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.workflow-details dt {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.workflow-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workflow-details__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-details__chips .badge,
+.badge--trigger {
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 30rem) {
+  .workflow-details div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
 }
 
 /* ---------- Rendered Markdown ---------- */

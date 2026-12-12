@@ -22,7 +22,7 @@ import {
   RepositoryPageSkeleton,
 } from '../features/repository/RepositoryPageSkeleton'
 
-const KINDS: ItemKind[] = ['agent', 'skill']
+const KINDS: ItemKind[] = ['agent', 'skill', 'workflow']
 
 interface SelectedItem {
   name: string
@@ -48,7 +48,12 @@ function detailCrumbs(fullName: string, kind: ItemKind, item: SelectedItem | und
 }
 
 function countOf(repository: RepositoryRead, kind: ItemKind): number {
-  return kind === 'agent' ? repository.agents_count : repository.skills_count
+  const counts: Record<ItemKind, number> = {
+    agent: repository.agents_count,
+    skill: repository.skills_count,
+    workflow: repository.workflows_count,
+  }
+  return counts[kind]
 }
 
 /** Detail page of a project: one item's full text, and the project's other items by category. */
@@ -60,7 +65,9 @@ export function RepositoryPage() {
 
   const kindParam = searchParams.get('kind')
   const requestedKind = KINDS.find((kind) => kind === kindParam)
-  const fallbackKind: ItemKind = repository.data?.agents_count === 0 ? 'skill' : 'agent'
+  // The first kind the project has any of, agents while the project is loading.
+  const data = repository.data
+  const fallbackKind: ItemKind = (data && KINDS.find((k) => countOf(data, k) > 0)) ?? 'agent'
   const kind = requestedKind ?? fallbackKind
   const items = useRepositoryItems(fullName, kind)
   const selectedId = searchParams.get('item') ?? items.data?.items[0]?.id
@@ -77,7 +84,7 @@ export function RepositoryPage() {
         repositoryMeta(repository.data, searchParams.has('item') ? selectedItem : undefined)
       : {
           title: fullName,
-          description: `AI agents and skills from ${fullName}, on Skillverse.`,
+          description: `AI agents, skills and agentic workflows from ${fullName}, on Skillverse.`,
           path: `/repositories/${fullName}`,
         },
   )
@@ -120,7 +127,7 @@ export function RepositoryPage() {
                   className="tabs__tab"
                   aria-current={tabKind === kind ? 'page' : undefined}
                 >
-                  {KIND_LABELS[tabKind].plural} ({countOf(repository.data, tabKind)})
+                  {KIND_LABELS[tabKind].short} ({countOf(repository.data, tabKind)})
                 </Link>
               ))}
             </nav>

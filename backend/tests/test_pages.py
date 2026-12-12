@@ -32,6 +32,7 @@ async def data() -> Data:
         await items[ItemKind.AGENT].upsert(doc)
     await items[ItemKind.AGENT].upsert(item("other-repo-qa", repo="other/repo"))
     await items[ItemKind.SKILL].upsert(item("pdf", category="documents"))
+    await items[ItemKind.WORKFLOW].upsert(item("daily-triage", category="issue-triage"))
     repositories = FakeSourceRepositoryRepository()
     await repositories.upsert(
         RepositoryDocument(
@@ -47,6 +48,7 @@ async def data() -> Data:
             commit_sha="sha1",
             skills_count=1,
             agents_count=3,
+            workflows_count=1,
             indexed_at=NOW,
             created_at=NOW,
             updated_at=NOW,
@@ -93,7 +95,7 @@ def test_repository_page_has_preview_tags(pages: TestClient) -> None:
     assert meta(html, "og:title") == "acme/tools"
     assert (
         meta(html, "og:description")
-        == "Tools · 3 agents and 1 skill from acme/tools, on Skillverse."
+        == "Tools · 3 agents, 1 skill and 1 agentic workflow from acme/tools, on Skillverse."
     )
     assert meta(html, "og:url") == f"{SITE}/repositories/acme/tools"
     assert meta(html, "og:image") == f"{SITE}/og-image.png"
@@ -156,6 +158,22 @@ def test_kind_page(pages: TestClient) -> None:
     assert meta(html, "og:url") == f"{SITE}/skills"
 
 
+def test_workflow_pages(pages: TestClient, data: Data) -> None:
+    items, _ = data
+    workflow_id = next(iter(items[ItemKind.WORKFLOW].documents))
+
+    kind_html = pages.get("/workflows").text
+    category_html = pages.get("/workflows/categories/issue-triage").text
+    item_html = pages.get(
+        "/repositories/acme/tools", params={"kind": "workflow", "item": workflow_id}
+    ).text
+
+    assert meta(kind_html, "og:title") == "AI agentic workflows by category"
+    assert "GitHub Actions" in meta(kind_html, "description")
+    assert meta(category_html, "og:title") == "Issue triage agentic workflows"
+    assert meta(item_html, "og:title") == "daily-triage · agentic workflow in acme/tools"
+
+
 async def test_tags_are_escaped(pages: TestClient, data: Data) -> None:
     _, repositories = data
     tools = repositories.documents["acme/tools"]
@@ -190,6 +208,8 @@ def test_sitemap_lists_pages(pages: TestClient) -> None:
         f"{SITE}/agents/categories/qa",
         f"{SITE}/skills",
         f"{SITE}/skills/categories/documents",
+        f"{SITE}/workflows",
+        f"{SITE}/workflows/categories/issue-triage",
         f"{SITE}/repositories/acme/tools",
     ]
 
@@ -253,6 +273,20 @@ def _crawler_pattern() -> re.Pattern[str]:
 )
 def test_vercel_sends_link_preview_crawlers_to_the_api(user_agent: str) -> None:
     assert _crawler_pattern().fullmatch(user_agent)
+
+
+@pytest.mark.parametrize(
+    "path", ["/workflows", "/workflows/categories/issue-triage", "/agents", "/skills"]
+)
+def test_vercel_sends_crawlers_of_every_kind_page_to_the_api(path: str) -> None:
+    config = json.loads((Path(__file__).parents[2] / "vercel.json").read_text())
+    sources = [
+        rewrite["source"]
+        for rewrite in config["rewrites"]
+        if rewrite.get("has") and rewrite["destination"] == {"service": "api"}
+    ]
+    patterns = [re.compile("^" + re.sub(r":\w+", "[^/]+", source) + "$") for source in sources]
+    assert any(pattern.match(path) for pattern in patterns)
 
 
 @pytest.mark.parametrize(

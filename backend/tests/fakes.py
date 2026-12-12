@@ -253,17 +253,26 @@ class FakeSourceRepositoryRepository:
         doc = self.documents.get(full_name)
         return None if doc is None else (doc.commit_sha, list(doc.scan_queries))
 
-    async def update_counts(self, full_name: str, *, skills: int, agents: int) -> None:
+    async def update_counts(
+        self, full_name: str, *, skills: int, agents: int, workflows: int
+    ) -> None:
         if full_name in self.documents:
             self.documents[full_name] = self.documents[full_name].model_copy(
-                update={"skills_count": skills, "agents_count": agents}
+                update={
+                    "skills_count": skills,
+                    "agents_count": agents,
+                    "workflows_count": workflows,
+                }
             )
 
     async def delete_empty(self, full_names: list[str]) -> int:
         empty = [
             name
             for name, doc in self.documents.items()
-            if name in full_names and doc.skills_count == 0 and doc.agents_count == 0
+            if name in full_names
+            and doc.skills_count == 0
+            and doc.agents_count == 0
+            and doc.workflows_count == 0
         ]
         for name in empty:
             del self.documents[name]

@@ -126,6 +126,35 @@ export function agentInstallOptions(item: CatalogItemRead): InstallOption[] {
   return options
 }
 
+/**
+ * `gh aw` commands that add a GitHub Agentic Workflow to the current repository, pinned to the
+ * indexed commit. `gh aw add` also compiles the workflow's `.lock.yml`; the wizard sets up the
+ * engine's secret and opens a pull request.
+ */
+export function workflowInstallOptions(
+  item: Pick<CatalogItemRead, 'repo_full_name' | 'path' | 'commit_sha' | 'html_url'>,
+): InstallOption[] {
+  const reference = `${item.repo_full_name}/${item.path}@${item.commit_sha}`
+  return [
+    {
+      type: 'command',
+      id: 'gh-aw-add',
+      app: 'GitHub CLI (gh aw)',
+      note:
+        'Run it in your repository to add the workflow and compile it. Needs the extension: ' +
+        'gh extension install github/gh-aw.',
+      command: `gh aw add ${shellQuote(reference)}`,
+    },
+    {
+      type: 'command',
+      id: 'gh-aw-wizard',
+      app: 'Guided setup',
+      note: 'Asks for the AI engine and its secret, then adds the workflow in a pull request.',
+      command: `gh aw add-wizard ${shellQuote(item.html_url)}`,
+    },
+  ]
+}
+
 export const CLAUDE_SKILL_UPLOAD: InstallOption = {
   type: 'upload',
   id: 'claude',

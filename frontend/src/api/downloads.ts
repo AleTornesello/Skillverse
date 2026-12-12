@@ -4,7 +4,11 @@ import { saveFile } from '../lib/saveFile'
 import type { ItemKind } from './catalog'
 import { apiGetFile } from './client'
 
-const PLURAL: Record<ItemKind, 'skills' | 'agents'> = { skill: 'skills', agent: 'agents' }
+const PLURAL: Record<ItemKind, 'skills' | 'agents' | 'workflows'> = {
+  skill: 'skills',
+  agent: 'agents',
+  workflow: 'workflows',
+}
 
 export interface DownloadTarget {
   kind: ItemKind
@@ -12,7 +16,8 @@ export interface DownloadTarget {
   name: string
 }
 
-/** The API path that serves an item's file: a zip of a skill's folder, or an agent's file. */
+/** The API path that serves an item's file: a zip of a skill's folder, or an agent's or
+ * workflow's file. */
 export function downloadPath({ kind, id }: Pick<DownloadTarget, 'kind' | 'id'>): string {
   return `/api/v1/${PLURAL[kind]}/${encodeURIComponent(id)}/download`
 }

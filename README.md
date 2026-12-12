@@ -106,6 +106,7 @@ For now the trigger is a cron job, for example every six hours:
 | `GET /api/v1/{agents,skills,workflows}/{id}/download` | The item's file (a zip of a skill's folder) |
 | `GET /api/v1/repositories/{owner}/{name}` | Project detail |
 | `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`, `/workflows`) | The project's items, by category |
+| `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, most starred and largest repositories (cached for 5 minutes) |
 
 ## SEO and link previews
 
@@ -118,11 +119,11 @@ fits WhatsApp's 300 KB/600 KB limit and Telegram's large preview).
 - In the browser, `usePageMeta` (`frontend/src/lib/usePageMeta.ts`) updates the tags on each route.
 - Link preview crawlers (WhatsApp, Telegram, Slack, Facebook, X, LinkedIn, Discord…) do not run
   JavaScript, so the API answers the page URLs for them (`backend/app/api/pages.py`): on Vercel,
-  `vercel.json` sends requests from those user agents for `/agents`, `/skills`, `/workflows`, category pages
+  `vercel.json` sends requests from those user agents for `/agents`, `/skills`, `/workflows`, `/stats`, category pages
   and project pages to the `api` service. A shared link to one item (`?kind=…&item=…`) previews
   that item. When the API serves the web app itself (`WEB_DIST_DIR`), every visitor gets the app's
   `index.html` with the page's tags filled in.
-- `GET /robots.txt` and `GET /sitemap.xml` (home, kind and category pages, every project) are
+- `GET /robots.txt` and `GET /sitemap.xml` (home, kind and category pages, stats, every project) are
   served by the API.
 
 Previews are cached by the apps: to refresh one, use Telegram's

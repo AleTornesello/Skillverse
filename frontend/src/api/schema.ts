@@ -456,6 +456,26 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
         };
+        /**
+         * GrowthPoint
+         * @description Catalog size at the end of one week: items and repositories first indexed by then that
+         *     are still in the catalog (removed ones are not counted back).
+         */
+        GrowthPoint: {
+            /**
+             * Week Start
+             * Format: date-time
+             */
+            week_start: string;
+            /** Skills */
+            skills: number;
+            /** Agents */
+            agents: number;
+            /** Workflows */
+            workflows: number;
+            /** Repositories */
+            repositories: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -597,6 +617,8 @@ export interface components {
             /** Languages */
             languages: components["schemas"]["NamedCount"][];
             activity: components["schemas"]["ActivityStats"];
+            /** Growth */
+            growth: components["schemas"]["GrowthPoint"][];
             /** Most Starred Repositories */
             most_starred_repositories: components["schemas"]["RepositoryStats"][];
             /** Largest Repositories */

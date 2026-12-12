@@ -5,6 +5,7 @@ import type { components } from './schema'
 
 export type PlatformStatsRead = components['schemas']['PlatformStatsRead']
 export type RepositoryStats = components['schemas']['RepositoryStats']
+export type GrowthPoint = components['schemas']['GrowthPoint']
 
 /** Totals over the whole catalog, for the stats page. */
 export function usePlatformStats() {

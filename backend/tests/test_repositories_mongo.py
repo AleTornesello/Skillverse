@@ -17,6 +17,7 @@ from app.db.indexes import ensure_indexes
 from app.models.catalog import (
     CatalogItemDocument,
     ItemKind,
+    ItemVariant,
     ModelFamily,
     RepositoryDocument,
     Tool,
@@ -418,3 +419,91 @@ async def test_workflow_details_round_trip(db: AsyncDatabase[MongoDocument]) -> 
     assert total == 1 and items[0].workflow == details
     assert (await repo.get(items[0].id)).workflow == details  # type: ignore[union-attr]
     assert await db["workflows"].count_documents({}) == 1
+
+
+async def test_item_stats_count_primary_items(db: AsyncDatabase[MongoDocument]) -> None:
+    agents = ItemRepository(db, ItemKind.AGENT)
+    fresh = doc("fresh", "testing").model_copy(
+        update={
+            "last_activity_at": NOW - timedelta(days=2),
+            "model_families": [ModelFamily.CLAUDE, ModelFamily.GPT],
+            "variants": [
+                ItemVariant(
+                    path=f"{folder}/fresh.md",
+                    html_url="https://github.com/acme/tools",
+                    tool=tool,
+                    model_family=ModelFamily.CLAUDE,
+                    model=None,
+                )
+                for folder, tool in [
+                    (".claude/agents", Tool.CLAUDE_CODE),
+                    (".codex/agents", Tool.CODEX),
+                    (".claude/old", Tool.CLAUDE_CODE),
+                ]
+            ],
+        }
+    )
+    await agents.upsert(fresh)
+    await agents.upsert(doc("old", "docs").model_copy(update={"last_activity_at": NOW}))
+    await agents.upsert(doc("copy", "testing").model_copy(update={"is_primary": False}))
+
+    stats = await agents.stats([NOW - timedelta(days=7), NOW - timedelta(days=1)])
+
+    assert stats.total == 2
+    assert stats.categories == {"testing": 1, "docs": 1}
+    assert stats.model_families == {"claude": 2, "gpt": 1}
+    assert stats.tools == {"claude-code": 2, "codex": 1}
+    assert stats.engines == {}
+    assert stats.updated_since == [2, 1]
+
+    workflows = ItemRepository(db, ItemKind.WORKFLOW)
+    await workflows.upsert(doc("triage", "triage").model_copy(update={"workflow": None}))
+    await workflows.upsert(
+        doc("docs", "docs").model_copy(update={"workflow": WorkflowDetails(engine="claude")})
+    )
+    workflow_stats = await workflows.stats([])
+    assert workflow_stats.engines == {None: 1, "claude": 1}
+    assert workflow_stats.updated_since == []
+
+    empty = await ItemRepository(db, ItemKind.SKILL).stats([NOW])
+    assert empty.total == 0
+    assert empty.updated_since == [0]
+
+
+async def test_repository_summary_and_most_starred(db: AsyncDatabase[MongoDocument]) -> None:
+    repos = SourceRepositoryRepository(db)
+    for full_name, stars, language, agents in [
+        ("acme/tools", 50, "Python", 3),
+        ("acme/web", 900, "TypeScript", 1),
+        ("solo/agent", 7, "Python", 1),
+        ("solo/notes", 0, None, 0),
+    ]:
+        owner, name = full_name.split("/")
+        await repos.upsert(
+            RepositoryDocument(
+                full_name=full_name,
+                owner=owner,
+                name=name,
+                description=None,
+                html_url=f"https://github.com/{full_name}",
+                default_branch="main",
+                stars=stars,
+                language=language,
+                topics=[],
+                commit_sha="sha1",
+                skills_count=0,
+                agents_count=agents,
+                indexed_at=NOW,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+
+    summary = await repos.summary(limit=2)
+    assert (summary.total, summary.owners, summary.stars) == (4, 2, 957)
+    assert summary.languages == [("Python", 2), ("TypeScript", 1)]
+    assert [r.full_name for r in summary.largest] == ["acme/tools", "acme/web"]
+    assert summary.largest[0].agents_count == 3
+
+    starred = await repos.most_starred(3)
+    assert [r.full_name for r in starred] == ["acme/web", "acme/tools", "solo/agent"]

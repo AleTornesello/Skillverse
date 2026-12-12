@@ -109,6 +109,29 @@ class FileActivity:
 
 
 @dataclass(frozen=True)
+class CollectionStats:
+    """Counts over the listed (primary) items of one kind, for the stats page."""
+
+    total: int
+    categories: dict[str, int]
+    model_families: dict[str, int]
+    # Per tool, items with at least one copy written for it.
+    tools: dict[str, int]
+    # Per workflow engine (`None` when the workflow names none); empty for other kinds.
+    engines: dict[str | None, int]
+    # Items whose files changed at or after each of the requested times, in the same order.
+    updated_since: list[int]
+
+
+def _counts(rows: list[MongoDocument]) -> dict[Any, int]:
+    return {row["_id"]: int(row["count"]) for row in rows}
+
+
+def _group_count(field: str) -> MongoDocument:
+    return {"$group": {"_id": field, "count": {"$sum": 1}}}
+
+
+@dataclass(frozen=True)
 class MissingActivity:
     """An item whose last commit date has not been fetched yet."""
 
@@ -242,6 +265,48 @@ class ItemRepository:
         facet = results[0] if results else {"items": [], "total": []}
         total = facet["total"][0]["value"] if facet["total"] else 0
         return [(str(row["_id"]), int(row["count"])) for row in facet["items"]], total
+
+    async def stats(self, updated_since: list[datetime]) -> CollectionStats:
+        """Totals of the listed items, in one pass over them."""
+        totals: MongoDocument = {"_id": None, "count": {"$sum": 1}}
+        for index, since in enumerate(updated_since):
+            # A missing date sorts before every date, so it never counts as recent.
+            recent = {"$cond": [{"$gte": ["$last_activity_at", since]}, 1, 0]}
+            totals[f"since_{index}"] = {"$sum": recent}
+        facets: MongoDocument = {
+            "totals": [{"$group": totals}],
+            "categories": [_group_count("$category")],
+            "model_families": [{"$unwind": "$model_families"}, _group_count("$model_families")],
+            "tools": [{"$unwind": "$tools"}, _group_count("$tools")],
+        }
+        if self._kind is ItemKind.WORKFLOW:
+            facets["engines"] = [_group_count("$engine")]
+        pipeline: list[MongoDocument] = [
+            {"$match": {"is_primary": True}},
+            {
+                "$project": {
+                    "category": 1,
+                    "model_families": 1,
+                    "last_activity_at": 1,
+                    # Items stored before variants existed only have their own tool.
+                    "tools": {"$setUnion": [{"$ifNull": ["$variants.tool", []]}, ["$tool"]]},
+                    "engine": {"$ifNull": ["$workflow.engine", None]},
+                }
+            },
+            {"$facet": facets},
+        ]
+        cursor = await self._collection.aggregate(pipeline, allowDiskUse=True)
+        results = await cursor.to_list()
+        facet = results[0] if results else {}
+        row = (facet.get("totals") or [{}])[0]
+        return CollectionStats(
+            total=int(row.get("count", 0)),
+            categories=_counts(facet.get("categories", [])),
+            model_families=_counts(facet.get("model_families", [])),
+            tools=_counts(facet.get("tools", [])),
+            engines=_counts(facet.get("engines", [])),
+            updated_since=[int(row.get(f"since_{i}", 0)) for i in range(len(updated_since))],
+        )
 
     async def upsert(self, document: CatalogItemDocument) -> None:
         fields = document.model_dump(mode="python", exclude={"created_at"})

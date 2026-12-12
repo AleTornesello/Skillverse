@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { API_BASE_URL, ApiError, apiGet, apiPost } from './client'
+import { API_BASE_URL, ApiError, apiDelete, apiGet, apiPost } from './client'
 import type { components } from './schema'
 
 export type UserRead = components['schemas']['UserRead']
@@ -69,6 +69,24 @@ export function useLogout() {
       queryClient.setQueryData(CURRENT_USER_KEY, null)
     },
   })
+}
+
+/**
+ * Erases the signed-in user's account and signs them out everywhere. Cannot be undone.
+ *
+ * The cached user is not cleared here: the caller leaves the user-only page first (see
+ * `useSignedOut`), or its `RequireAuth` guard would send the visitor to the sign-in page.
+ */
+export function useDeleteAccount() {
+  return useMutation({ mutationFn: () => apiDelete('/api/v1/auth/me') })
+}
+
+/** Forgets the signed-in user in the client (after the session ended on the server). */
+export function useSignedOut() {
+  const queryClient = useQueryClient()
+  return () => {
+    queryClient.setQueryData(CURRENT_USER_KEY, null)
+  }
 }
 
 /**

@@ -119,6 +119,26 @@ async def me(user: RequiredUserDep, response: Response) -> UserRead:
     return user
 
 
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete the signed-in user's account",
+    description="Erases the account and ends all of its sessions. Cannot be undone.",
+    operation_id="delete_current_user",
+    responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse}},
+)
+async def delete_me(
+    user: RequiredUserDep, service: AuthServiceDep, settings: SettingsDep
+) -> Response:
+    await service.delete_account(user.id)
+    logger.info("account deleted", extra={"user_id": user.id})
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(
+        SESSION_COOKIE, path="/", httponly=True, secure=settings.auth_cookie_secure, samesite="lax"
+    )
+    return response
+
+
 @router.get(
     "/providers",
     response_model=AuthProvidersRead,

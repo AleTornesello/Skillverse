@@ -108,6 +108,7 @@ For now the trigger is a cron job, for example every six hours:
 | `GET /api/v1/repositories/{owner}/{name}/agents` (or `/skills`, `/workflows`) | The project's items, by category |
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` | Optional accounts: sign up / in with a username and password, sign out |
 | `GET /api/v1/auth/me` | The signed-in user (401 for anonymous visitors) |
+| `DELETE /api/v1/auth/me` | Deletes the signed-in user's account and ends all of its sessions |
 | `GET /api/v1/auth/providers` | Configured social sign-in providers (Google) |
 | `GET /api/v1/auth/oauth/{provider}/authorize?next=/path` | Starts a social sign-in (the browser navigates here) |
 | `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, weekly catalog growth, most starred and largest repositories (cached for 5 minutes) |
@@ -134,6 +135,17 @@ user-only actions that will come later.
   `backend/app/integrations/oauth/`, add its client id and secret to `Settings` and
   `.env.example`, and register it in `registry.py`. The web app shows a button for every provider
   `GET /api/v1/auth/providers` lists.
+
+### Privacy and legal pages
+
+Because accounts store personal data, the web app has a privacy policy (`/privacy`, including the
+cookies used) and terms of use (`/terms`), linked from the footer and the sign-in pages, and a
+private account page (`/account`) where users delete their account (GDPR right to erasure). The
+operator's name and the contact email for privacy requests come from `VITE_LEGAL_CONTROLLER_NAME`
+and `VITE_LEGAL_CONTACT_EMAIL` at build time. Update the pages (and `LEGAL_LAST_UPDATED` in
+`frontend/src/lib/legal.ts`) whenever the data collected, the cookies or the providers change.
+Only technical cookies are used, so there is no consent banner; adding analytics or other
+optional cookies would require one.
 
 ### Setting up Google sign-in
 
@@ -216,6 +228,8 @@ Environment variables (Project Settings → Environment Variables):
 | `GOOGLE_CLIENT_SECRET` | for Google sign-in | `GOCSPX-...` |
 | `AUTH_SESSION_DAYS` | no | `30` |
 | `LOG_LEVEL` | no | `INFO` |
+| `VITE_LEGAL_CONTACT_EMAIL` | yes (GDPR contact) | `privacy@skillverse.example` |
+| `VITE_LEGAL_CONTROLLER_NAME` | no (defaults to `Alessandro Tornesello`) | `Alessandro Tornesello` |
 | `PUBLIC_SITE_URL`, `VITE_SITE_URL` | no (default: the production domain) | `https://skillverse.example` |
 
 Do not set `WEB_DIST_DIR` or `VITE_API_BASE_URL` on Vercel: the `web` service serves the app and

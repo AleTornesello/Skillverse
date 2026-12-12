@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 
 import { OAuthButtons } from './OAuthButtons'
 
@@ -27,6 +28,10 @@ export function AuthCard({ title, intro, next, error, footer, children }: Readon
         )}
         <OAuthButtons next={next} />
         {children}
+        <p className="auth-card__legal">
+          By continuing you agree to the <Link to="/terms">terms of use</Link> and confirm you have
+          read the <Link to="/privacy">privacy policy</Link>.
+        </p>
         <p className="auth-card__footer">{footer}</p>
       </section>
     </main>

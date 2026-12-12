@@ -88,3 +88,8 @@ class UserRepository:
             {"_id": oid}, {"$set": update}, return_document=ReturnDocument.AFTER
         )
         return None if document is None else _stored(document)
+
+    async def delete(self, user_id: str) -> None:
+        oid = _object_id(user_id)
+        if oid is not None:
+            await self._collection.delete_one({"_id": oid})

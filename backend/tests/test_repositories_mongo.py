@@ -578,3 +578,28 @@ async def test_sessions_are_found_until_they_expire(db: AsyncDatabase[MongoDocum
     assert await sessions.find_active("h1", now=NOW + timedelta(days=2)) is None
     await sessions.delete("h1")
     assert await sessions.find_active("h1", now=NOW) is None
+
+
+async def test_deleting_a_user_and_their_sessions(db: AsyncDatabase[MongoDocument]) -> None:
+    users = UserRepository(db)
+    sessions = SessionRepository(db)
+    ada = await users.create(user_doc("ada"))
+    bob = await users.create(user_doc("bob"))
+    for token_hash, user_id in [("a1", ada.id), ("a2", ada.id), ("b1", bob.id)]:
+        await sessions.create(
+            SessionDocument(
+                token_hash=token_hash,
+                user_id=user_id,
+                created_at=NOW,
+                expires_at=NOW + timedelta(days=1),
+            )
+        )
+
+    await sessions.delete_for_user(ada.id)
+    await users.delete(ada.id)
+
+    assert await users.get(ada.id) is None
+    assert await users.get(bob.id) is not None
+    assert await sessions.find_active("a1", now=NOW) is None
+    assert await sessions.find_active("a2", now=NOW) is None
+    assert await sessions.find_active("b1", now=NOW) is not None

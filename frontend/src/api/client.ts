@@ -89,3 +89,13 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
+
+/** DELETE an API resource. Session cookies go along: the API is on the same origin. */
+export async function apiDelete(path: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw await errorFrom(response)
+}

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { PlatformStatsRead } from '../api/stats'
@@ -30,6 +30,29 @@ function stats(overrides: Partial<PlatformStatsRead> = {}): PlatformStatsRead {
       { name: 'claude', count: 30 },
     ],
     languages: [{ name: 'Python', count: 300 }],
+    growth: [
+      {
+        week_start: '2026-11-23T00:00:00Z',
+        skills: 6000,
+        agents: 5000,
+        workflows: 0,
+        repositories: 700,
+      },
+      {
+        week_start: '2026-11-30T00:00:00Z',
+        skills: 6800,
+        agents: 5300,
+        workflows: 60,
+        repositories: 800,
+      },
+      {
+        week_start: '2026-12-07T00:00:00Z',
+        skills: 7000,
+        agents: 5400,
+        workflows: 100,
+        repositories: 840,
+      },
+    ],
     activity: { last_7_days: 400, last_30_days: 1250, last_90_days: 3000, last_365_days: 9000 },
     most_starred_repositories: [
       {
@@ -105,6 +128,24 @@ describe('StatsPage', () => {
       '/repositories/acme/tools',
     )
     expect(within(starred).getByText('5 items')).toBeVisible()
+  })
+
+  it('charts the catalog growth with a breakdown per week', async () => {
+    mockApi({ '/api/v1/stats': () => Response.json(stats()) })
+    renderRoute('/stats')
+
+    const growth = await screen.findByRole('region', { name: 'Catalog growth' })
+    const chart = within(growth).getByRole('img', {
+      name: /11,000 in the week of Nov 23, 2026, 12,500 now/,
+    })
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
+
+    const tooltip = within(growth).getByRole('status')
+    expect(tooltip).toHaveTextContent('Week of Nov 30, 2026')
+    expect(tooltip).toHaveTextContent('12,160 items')
+    expect(tooltip).toHaveTextContent('Workflows60')
+    const table = within(growth).getByRole('table', { hidden: true })
+    expect(within(table).getAllByRole('row', { hidden: true })).toHaveLength(4)
   })
 
   it('says when nothing has been indexed yet', async () => {

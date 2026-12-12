@@ -3,6 +3,7 @@ import { usePlatformStats } from '../api/stats'
 import { BrowseHeader } from '../components/BrowseHeader'
 import { QueryState } from '../components/QueryState'
 import { BarList } from '../features/stats/BarList'
+import { GrowthChart } from '../features/stats/GrowthChart'
 import { RepositoryList } from '../features/stats/RepositoryList'
 import { StatTile } from '../features/stats/StatTile'
 import { StatsSkeleton } from '../features/stats/StatsSkeleton'
@@ -43,6 +44,17 @@ function StatsContent({ stats }: Readonly<{ stats: PlatformStatsRead }>) {
           value={stats.stars_total}
           detail="across those repositories"
         />
+      </section>
+
+      <section className="stats-panel surface" aria-labelledby="stats-growth-title">
+        <h2 id="stats-growth-title" className="stats-panel__title">
+          Catalog growth
+        </h2>
+        <p className="stats-panel__description">
+          Agents, skills and workflows in the catalog, week by week, counted from when Skillverse
+          first indexed them. Items removed since are not counted.
+        </p>
+        <GrowthChart points={stats.growth} />
       </section>
 
       <section className="stats-activity surface" aria-labelledby="stats-activity-title">

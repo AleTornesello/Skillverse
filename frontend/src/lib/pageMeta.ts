@@ -69,6 +69,12 @@ export const LOGIN_META: PageMeta = {
   path: '/login',
 }
 
+export const ACCOUNT_META: PageMeta = {
+  title: 'Your account',
+  description: 'Manage your Skillverse account.',
+  path: '/account',
+}
+
 export const REGISTER_META: PageMeta = {
   title: 'Create an account',
   description: 'Create a Skillverse account with a username and password or a social account.',

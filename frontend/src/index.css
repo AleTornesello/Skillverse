@@ -342,7 +342,7 @@
   font-size: var(--text-xs);
 }
 
-.user-menu__sign-out {
+.user-menu__item {
   justify-content: flex-start;
   padding: var(--space-2) var(--space-3);
 }
@@ -462,6 +462,44 @@
   .user-menu__sign-in-label {
     display: none;
   }
+}
+
+.account-page {
+  max-width: 44rem;
+}
+
+.account-page__who {
+  margin: 0 0 var(--space-8);
+  color: var(--color-text-muted);
+}
+
+.account-page__who strong {
+  color: var(--color-text);
+}
+
+.account-section {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+
+.account-section--danger {
+  border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
+}
+
+.account-section__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.account-section__text {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.account-section .btn {
+  justify-self: start;
 }
 
 /* ---------- Home ---------- */

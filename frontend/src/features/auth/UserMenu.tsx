@@ -57,9 +57,18 @@ export function UserMenu() {
           Signed in as <strong>{name}</strong>
           {name !== user.username && <span className="user-menu__handle">@{user.username}</span>}
         </p>
+        <Link
+          to="/account"
+          className="btn btn--ghost user-menu__item"
+          onClick={() => {
+            menu.current?.removeAttribute('open')
+          }}
+        >
+          Your account
+        </Link>
         <button
           type="button"
-          className="btn btn--ghost user-menu__sign-out"
+          className="btn btn--ghost user-menu__item"
           disabled={logout.isPending}
           onClick={() => {
             logout.mutate(undefined, {

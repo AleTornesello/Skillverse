@@ -7,3 +7,6 @@
 **/.pytest_cache
 **/.env
 .git
+**/mutants
+**/.stryker-tmp
+**/reports

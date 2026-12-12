@@ -18,3 +18,6 @@ __pycache__/
 
 # Vercel CLI (local builds and project link)
 .vercel/
+
+# Mutation testing (mutmut working copy)
+backend/mutants/

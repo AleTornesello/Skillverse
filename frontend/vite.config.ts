@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // In development the Vite server proxies API calls to the backend, so the web app can use
 // same-origin URLs. Override the target with API_PROXY_TARGET (e.g. inside docker compose).
@@ -32,5 +32,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Stryker's sandboxes hold a copy of the tests; an interrupted run can leave one behind.
+    exclude: [...configDefaults.exclude, '.stryker-tmp/**'],
   },
 })

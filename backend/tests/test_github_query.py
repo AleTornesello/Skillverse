@@ -37,3 +37,31 @@ def test_matcher_accepts_a_path_matching_any_query() -> None:
     assert matcher.matches(".claude/agents/a.md")
     assert matcher.matches("skills/pdf/SKILL.md")
     assert not matcher.matches("agents/a.md")
+
+
+@pytest.mark.parametrize(
+    ("query", "path", "expected"),
+    [
+        # `filename:` looks at the file name only, never at folder names.
+        ("filename:SKILL.md", "skill.md/notes.md", False),
+        ("filename:*.agent.md", ".github/agents/planner.agent.md", True),
+        ("filename:*.agent.md", "x.agent.md/notes.md", False),
+        ("extension:.md", "agents/a.md", True),
+        # A glob without a leading `*` also matches deeper in the tree.
+        ("path:agents/*.md", "plugins/agents/a.md", True),
+        ("path:/agents/*.md", "agents/a.md", True),
+        ("path:agents/", "docs/agents", True),
+        # Only the first `:` separates the qualifier from its value.
+        ("path:c:d", "a/b.md", False),
+    ],
+)
+def test_scan_query_qualifier_details(query: str, path: str, expected: bool) -> None:
+    assert ScanQuery.parse(query).matches(path) is expected
+
+
+def test_unbalanced_quotes_fall_back_to_splitting_on_spaces() -> None:
+    query = ScanQuery.parse('filename:SKILL.md "unclosed')
+
+    assert query.text == 'filename:SKILL.md "unclosed'
+    assert query.matches("skills/pdf/SKILL.md")
+    assert not query.matches("skills/pdf/README.md")

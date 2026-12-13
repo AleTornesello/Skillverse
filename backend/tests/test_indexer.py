@@ -594,3 +594,115 @@ async def test_discovery_shares_the_repository_cap_between_queries(world: World)
     ).discover_repositories()
 
     assert found == [f"skill/{n}" for n in range(3)] + [f"flow/{n}" for n in range(3)]
+
+
+def mock_search_by_query(results: dict[str, list[str]], total: int | None = None) -> respx.Route:
+    """Search results per query (`q`), the same on every page."""
+
+    def search(request: httpx.Request) -> httpx.Response:
+        names = results[request.url.params["q"]]
+        items = [{"path": "x.md", "repository": {"full_name": n, "private": False}} for n in names]
+        count = total if total is not None else len(items)
+        return httpx.Response(200, json={"total_count": count, "items": items})
+
+    return respx.get(f"{BASE}/search/code").mock(side_effect=search)
+
+
+@respx.mock
+async def test_discovery_reads_full_pages_up_to_the_page_cap(world: World) -> None:
+    route = mock_search_by_query({"q": ["a/one"]}, total=10_000)
+
+    await world.indexer(queries=["q"], search_max_pages=2).discover_repositories()
+
+    pages = [
+        (call.request.url.params["page"], call.request.url.params["per_page"])
+        for call in route.calls
+    ]
+    assert pages == [("1", "100"), ("2", "100")]
+
+
+@respx.mock
+async def test_discovery_stops_on_the_page_holding_the_last_result(world: World) -> None:
+    route = mock_search_by_query({"q": ["a/one"]}, total=200)
+
+    await world.indexer(queries=["q"], search_max_pages=10).discover_repositories()
+
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_discovery_stops_searching_once_the_cap_is_reached(world: World) -> None:
+    route = mock_search_by_query({"q1": ["a/one", "a/two"], "q2": ["b/one"]}, total=10_000)
+
+    found = await world.indexer(queries=["q1", "q2"], max_repositories=1).discover_repositories()
+
+    assert found == ["a/one"]
+    assert [call.request.url.params["q"] for call in route.calls] == ["q1"]
+
+
+@respx.mock
+async def test_discovery_gives_each_query_its_share_of_what_is_left(world: World) -> None:
+    mock_search_by_query({"q1": ["a/1", "a/2", "a/3"], "q2": ["b/1", "b/2"]})
+
+    two = await world.indexer(queries=["q1", "q2"], max_repositories=2).discover_repositories()
+    three = await world.indexer(queries=["q1", "q2"], max_repositories=3).discover_repositories()
+
+    assert two == ["a/1", "b/1"]
+    assert three == ["a/1", "b/1", "b/2"]
+
+
+@respx.mock
+async def test_scan_adds_up_the_stats_of_every_repository(world: World) -> None:
+    mock_search(
+        ("acme/one", False), ("acme/two", False), ("acme/bad", False), ("acme/worse", False)
+    )
+    mock_repository("acme/one", "sha1", {"skills/a/SKILL.md": SKILL, "skills/b/SKILL.md": SKILL})
+    mock_repository("acme/two", "sha2", {"skills/c/SKILL.md": SKILL, "skills/d/SKILL.md": SKILL})
+    respx.get(f"{BASE}/repos/acme/bad").mock(return_value=httpx.Response(500))
+    respx.get(f"{BASE}/repos/acme/worse").mock(return_value=httpx.Response(500))
+    await world.indexer().run()
+    mock_repository("acme/one", "sha3", {"skills/a/SKILL.md": SKILL})
+    mock_repository("acme/two", "sha4", {"skills/c/SKILL.md": SKILL})
+
+    await world.indexer().run()
+    await world.indexer().run()
+
+    first, second, third = (world.jobs.jobs[str(n)].stats for n in (1, 2, 3))
+    assert (first.repositories_found, first.repositories_indexed) == (4, 2)
+    assert (first.items_upserted, first.repositories_failed) == (4, 2)
+    assert (second.items_upserted, second.items_removed) == (2, 2)
+    assert third.repositories_unchanged == 2
+
+
+@respx.mock
+async def test_failed_scan_records_the_error(world: World) -> None:
+    respx.get(f"{BASE}/search/code").mock(return_value=httpx.Response(422))
+
+    await world.indexer().run()
+
+    error = world.jobs.jobs["1"].error
+    assert error is not None and "422" in error
+
+
+@respx.mock
+async def test_files_at_the_size_limit_are_indexed(world: World) -> None:
+    text = SKILL + "x" * (1_000 - len(SKILL))
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": text})
+
+    await world.indexer().run()
+
+    assert len(world.items[ItemKind.SKILL].documents) == 1
+
+
+@respx.mock
+async def test_repository_details_are_stored(world: World) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {".claude/agents/bug-hunter.md": AGENT})
+
+    await world.indexer().run()
+
+    repo = world.repositories.documents["acme/tools"]
+    assert world.jobs.jobs["1"].error is None
+    assert repo.description == "Demo"
+    assert (repo.skills_count, repo.agents_count, repo.workflows_count) == (0, 1, 0)

@@ -23,8 +23,8 @@ export function plainDescription(text: string): string {
   if (line.length <= MAX_DESCRIPTION) return line
   const cut = line
     .slice(0, MAX_DESCRIPTION - 1)
-    // Stryker disable next-line Regex: spaces are single here, so `\s` and `\s+` match the same
-    .replace(/\s+\S*$/, '')
+    // Whitespace is already collapsed to single spaces.
+    .replace(/ \S*$/, '')
     .replace(/[ ,.;:]+$/, '')
   return `${cut}…`
 }

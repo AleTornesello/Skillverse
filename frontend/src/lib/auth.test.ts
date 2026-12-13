@@ -13,6 +13,7 @@ describe('safeNextPath', () => {
     ['/login', '/'],
     ['/register?next=/x', '/'],
     ['/login-help', '/login-help'],
+    ['/docs/login', '/docs/login'],
   ])('%s -> %s', (value, expected) => {
     expect(safeNextPath(value)).toBe(expected)
   })

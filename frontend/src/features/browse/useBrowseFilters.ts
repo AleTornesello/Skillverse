@@ -44,10 +44,13 @@ export function useBrowseFilters() {
     [navigate],
   )
 
-  const clearAll = useCallback(() => {
-    navigate(new URLSearchParams())
+  const clearAll = useCallback(
+    () => {
+      navigate(new URLSearchParams())
+    },
     // Stryker disable next-line ArrayDeclaration: an older `navigate` behaves the same (see above)
-  }, [navigate])
+    [navigate],
+  )
 
   return { filters, page, update, setPage, clearAll }
 }

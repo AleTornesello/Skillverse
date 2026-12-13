@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { summary } from '../test/fixtures'
-import { categoryLabel, groupByCategory, repositoryUrl } from './catalog'
+import { categoryLabel, groupByCategory, kindFromPath, repositoryUrl } from './catalog'
 
 describe('catalog helpers', () => {
   it('formats category slugs', () => {
@@ -11,6 +11,12 @@ describe('catalog helpers', () => {
     expect(categoryLabel('-api--design-')).toBe('API design')
     expect(categoryLabel('')).toBe('')
     expect(categoryLabel('--')).toBe('--')
+  })
+
+  it('reads the kind from a listing path', () => {
+    expect(kindFromPath('agents')).toBe('agent')
+    expect(kindFromPath('toString')).toBeUndefined()
+    expect(kindFromPath(undefined)).toBeUndefined()
   })
 
   it('groups items by category in order', () => {

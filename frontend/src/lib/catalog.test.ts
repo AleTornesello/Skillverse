@@ -7,6 +7,10 @@ describe('catalog helpers', () => {
   it('formats category slugs', () => {
     expect(categoryLabel('bug-hunting')).toBe('Bug hunting')
     expect(categoryLabel('qa')).toBe('QA')
+    expect(categoryLabel('ci-cd-tools')).toBe('CI CD tools')
+    expect(categoryLabel('-api--design-')).toBe('API design')
+    expect(categoryLabel('')).toBe('')
+    expect(categoryLabel('--')).toBe('--')
   })
 
   it('groups items by category in order', () => {

@@ -279,7 +279,8 @@ Only business logic is mutated:
 
 - **Backend** ([mutmut](https://github.com/boxed/mutmut)): `app/services/` and the GitHub
   `parsers.py` / `query.py`. Configured under `[tool.mutmut]` in `backend/pyproject.toml`.
-  The MongoDB repository tests are left out.
+  The MongoDB repository tests are left out, and so are `logger.*(...)` calls (log text is not
+  behaviour the tests check).
 - **Frontend** ([Stryker](https://stryker-mutator.io/) with its Vitest runner): `src/lib/` (minus
   data-only modules such as the logo maps) and hooks under `src/features/`. Configured in
   `frontend/stryker.config.json`. Static mutants (module-level constants, which force the

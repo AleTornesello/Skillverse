@@ -51,6 +51,9 @@ only_mutate = [
     "app/integrations/github/parsers.py",
     "app/integrations/github/query.py",
 ]
+# Log calls are observability, not behaviour the tests pin down: their messages and `extra`
+# fields would only add surviving mutants.
+do_not_mutate_patterns = ['\blogger\.(debug|info|warning|error|exception)\(']
 # Migration scripts are loaded from disk by app/services/migrations.py.
 also_copy = ["migrations/"]
 # Repository tests need a real MongoDB and only skip without one; leave them out of every run.

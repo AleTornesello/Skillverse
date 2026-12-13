@@ -317,7 +317,8 @@ AGENT_CANDIDATE = Candidate(ItemKind.AGENT, Tool.UNKNOWN)
 def test_agent_without_a_name_is_named_after_its_file(path: str, name: str) -> None:
     fields = parse_definition(path, "---\ndescription: Plans.\n---\nPlan.", AGENT_CANDIDATE)
 
-    assert fields is not None and fields.name == name
+    assert fields is not None
+    assert fields.name == name
 
 
 def test_comma_separated_tags_are_split_on_commas_only() -> None:
@@ -325,7 +326,8 @@ def test_comma_separated_tags_are_split_on_commas_only() -> None:
 
     fields = parse_definition("agents/x.md", text, AGENT_CANDIDATE)
 
-    assert fields is not None and fields.tags == ["machine-learning", "nlp"]
+    assert fields is not None
+    assert fields.tags == ["machine-learning", "nlp"]
 
 
 def test_agent_model_is_capped() -> None:
@@ -333,7 +335,8 @@ def test_agent_model_is_capped() -> None:
 
     fields = parse_definition("agents/x.md", text, AGENT_CANDIDATE)
 
-    assert fields is not None and fields.model == "m" * 200
+    assert fields is not None
+    assert fields.model == "m" * 200
 
 
 def test_nested_frontmatter_is_flattened_in_flow_style() -> None:
@@ -349,7 +352,8 @@ def _workflow(frontmatter: str) -> CatalogItemFields:
     fields = parse_definition(
         ".github/workflows/x.md", f"---\n{frontmatter}\n---\nDo it.", WORKFLOW_CANDIDATE
     )
-    assert fields is not None and fields.workflow is not None
+    assert fields is not None
+    assert fields.workflow is not None
     return fields
 
 
@@ -357,7 +361,8 @@ def test_workflow_schedules_as_a_string_or_a_list_of_strings() -> None:
     single = _workflow('on:\n  schedule: "0 9 * * 1"')
     listed = _workflow('on:\n  schedule: ["0 9 * * 1", {cron: "0 18 * * 5"}]')
 
-    assert single.workflow is not None and single.workflow.schedules == ["0 9 * * 1"]
+    assert single.workflow is not None
+    assert single.workflow.schedules == ["0 9 * * 1"]
     assert listed.workflow is not None
     assert listed.workflow.schedules == ["0 9 * * 1", "0 18 * * 5"]
 
@@ -367,9 +372,12 @@ def test_workflow_triggers_and_schedules_are_capped() -> None:
     fuzzy = _workflow(f"on: daily {'x' * 150}")
     event = _workflow("on: issues")
 
-    assert cron.workflow is not None and cron.workflow.schedules == ["1" * 100]
-    assert fuzzy.workflow is not None and fuzzy.workflow.schedules == [f"daily {'x' * 94}"]
-    assert event.workflow is not None and event.workflow.triggers == ["issues"]
+    assert cron.workflow is not None
+    assert cron.workflow.schedules == ["1" * 100]
+    assert fuzzy.workflow is not None
+    assert fuzzy.workflow.schedules == [f"daily {'x' * 94}"]
+    assert event.workflow is not None
+    assert event.workflow.triggers == ["issues"]
 
 
 def test_workflow_engine_values_are_capped_and_blank_ones_dropped() -> None:
@@ -377,10 +385,13 @@ def test_workflow_engine_values_are_capped_and_blank_ones_dropped() -> None:
     mapping = _workflow(f"on: issues\nengine: {{id: {'e' * 80}, model: {'m' * 300}}}")
     blank = _workflow('on: issues\nengine: " "')
 
-    assert long_id.workflow is not None and long_id.workflow.engine == "e" * 50
-    assert mapping.workflow is not None and mapping.workflow.engine == "e" * 50
+    assert long_id.workflow is not None
+    assert long_id.workflow.engine == "e" * 50
+    assert mapping.workflow is not None
+    assert mapping.workflow.engine == "e" * 50
     assert mapping.model == "m" * 200
-    assert blank.workflow is not None and blank.workflow.engine is None
+    assert blank.workflow is not None
+    assert blank.workflow.engine is None
 
 
 def test_workflow_model_is_capped() -> None:
@@ -392,4 +403,5 @@ def test_workflow_model_is_capped() -> None:
 def test_blank_workflow_permissions_are_ignored() -> None:
     fields = _workflow('on: issues\npermissions: " "')
 
-    assert fields.workflow is not None and fields.workflow.permissions == {}
+    assert fields.workflow is not None
+    assert fields.workflow.permissions == {}

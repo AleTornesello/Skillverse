@@ -681,7 +681,8 @@ async def test_failed_scan_records_the_error(world: World) -> None:
     await world.indexer().run()
 
     error = world.jobs.jobs["1"].error
-    assert error is not None and "422" in error
+    assert error is not None
+    assert "422" in error
 
 
 @respx.mock

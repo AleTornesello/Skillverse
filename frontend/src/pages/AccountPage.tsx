@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 
 import { useCurrentUser, useSignedOut } from '../api/auth'
@@ -11,6 +12,17 @@ export function AccountPage() {
   const navigate = useNavigate()
   const { data: user } = useCurrentUser()
   const signedOut = useSignedOut()
+  const deleted = useRef(false)
+
+  // Forget the user only once this guarded page is gone, or its guard would send the visitor
+  // to the sign-in page instead. Clearing right after `navigate()` raced with the route change.
+  useEffect(
+    () => () => {
+      if (deleted.current) signedOut()
+    },
+    [signedOut],
+  )
+
   if (!user) return null
 
   return (
@@ -25,9 +37,8 @@ export function AccountPage() {
       <DeleteAccount
         user={user}
         onDeleted={() => {
-          // Leave the guarded page (synchronously) before forgetting the user, or its guard
-          // would send the visitor to the sign-in page instead.
-          void Promise.resolve(navigate('/', { replace: true, flushSync: true })).then(signedOut)
+          deleted.current = true
+          void navigate('/', { replace: true })
         }}
       />
     </main>

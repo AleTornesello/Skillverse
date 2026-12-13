@@ -23,6 +23,7 @@ export function plainDescription(text: string): string {
   if (line.length <= MAX_DESCRIPTION) return line
   const cut = line
     .slice(0, MAX_DESCRIPTION - 1)
+    // Stryker disable next-line Regex: spaces are single here, so `\s` and `\s+` match the same
     .replace(/\s+\S*$/, '')
     .replace(/[ ,.;:]+$/, '')
   return `${cut}…`
@@ -37,8 +38,9 @@ const KIND_TOOLS: Record<ItemKind, string> = {
 
 /** `a`, `a and b`, `a, b and c`. */
 function joinWords(words: string[]): string {
-  if (words.length <= 1) return words.join('')
-  return `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`
+  const rest = words.slice(0, -1)
+  const last = words.at(-1) ?? ''
+  return rest.length > 0 ? `${rest.join(', ')} and ${last}` : last
 }
 
 function counted(n: number, kind: ItemKind): string {

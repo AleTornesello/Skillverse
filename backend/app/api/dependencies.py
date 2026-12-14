@@ -126,6 +126,7 @@ def get_auth_service(
         session_ttl=timedelta(days=settings.auth_session_days),
         providers=providers,
         state_secret=secret,
+        favorites=FavoriteRepository(db),
     )
 
 

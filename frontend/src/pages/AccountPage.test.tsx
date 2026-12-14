@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { mockApi } from '../test/mockApi'
+import { mockApi, page } from '../test/mockApi'
 import { renderRoute } from '../test/renderWithProviders'
 import { ADA } from './LoginPage.test'
 
@@ -30,6 +30,7 @@ describe('AccountPage', () => {
         }
         return Response.json(ADA)
       },
+      '/api/v1/favorites': () => page([]),
     })
 
     const router = renderRoute('/account')
@@ -51,6 +52,7 @@ describe('AccountPage', () => {
     mockApi({
       '/api/v1/auth/me': (_url, init) =>
         init?.method === 'DELETE' ? new Response('boom', { status: 500 }) : Response.json(ADA),
+      '/api/v1/favorites': () => page([]),
     })
 
     renderRoute('/account')

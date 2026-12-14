@@ -53,6 +53,12 @@ class UsernameTakenError(ConflictError):
     code = "username_taken"
 
 
+class FavoritesLimitError(ConflictError):
+    """The user already has as many favorites as allowed."""
+
+    code = "favorites_limit_reached"
+
+
 class InvalidCredentialsError(UnauthorizedError):
     code = "invalid_credentials"
 

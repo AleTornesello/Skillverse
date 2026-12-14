@@ -23,6 +23,7 @@ from app.repositories.users import UserRepository
 from app.services.auth import AuthService
 from app.services.catalog import CatalogService
 from app.services.downloads import DownloadLimits, DownloadService
+from app.services.favorites import FavoriteService
 from app.services.index_jobs import IndexJobService
 from app.services.stats import StatsService
 
@@ -152,3 +153,11 @@ async def require_user(user: CurrentUserDep) -> UserRead:
 
 RequiredUserDep = Annotated[UserRead, Depends(require_user)]
 
+
+def get_favorite_service(db: DatabaseDep) -> FavoriteService:
+    return FavoriteService(
+        FavoriteRepository(db), {kind: ItemRepository(db, kind) for kind in ItemKind}
+    )
+
+
+FavoriteServiceDep = Annotated[FavoriteService, Depends(get_favorite_service)]

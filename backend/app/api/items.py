@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.dependencies import CatalogServiceDep, DownloadServiceDep
-from app.api.params import MAX_PAGE_SIZE, ItemFilterDep, PaginationDep
+from app.api.params import MAX_PAGE_SIZE, FavoritesOfDep, ItemFilterDep, PaginationDep
 from app.models.catalog import CatalogItemRead, CatalogItemSummary, ItemKind, Page
 from app.models.errors import ErrorResponse
 from app.repositories.items import ItemSort
@@ -29,6 +29,7 @@ def create_items_router(kind: ItemKind) -> APIRouter:
     @router.get(
         "",
         response_model=Page[CatalogItemSummary],
+        responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse}},
         summary=f"List {plural}",
         operation_id=f"list_{plural}",
     )
@@ -36,6 +37,7 @@ def create_items_router(kind: ItemKind) -> APIRouter:
         service: CatalogServiceDep,
         pagination: PaginationDep,
         item_filter: ItemFilterDep,
+        favorites_of: FavoritesOfDep,
         category: Annotated[str | None, Query(max_length=100)] = None,
         sort: ItemListSort = ItemListSort.NAME,
         per_repo: Annotated[
@@ -58,6 +60,7 @@ def create_items_router(kind: ItemKind) -> APIRouter:
             page=pagination.page,
             page_size=pagination.page_size,
             per_repo=per_repo,
+            favorites_of=favorites_of,
         )
 
     @router.get(

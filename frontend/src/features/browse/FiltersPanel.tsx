@@ -1,5 +1,6 @@
 import { useId } from 'react'
 
+import { useCurrentUser } from '../../api/auth'
 import { DebouncedTextInput } from '../../components/DebouncedTextInput'
 import { ModelFamilyFilter } from '../../components/ModelFamilyFilter'
 import {
@@ -24,6 +25,7 @@ const STARS_FORMAT = new Intl.NumberFormat('en', { notation: 'compact' })
 
 /** Every cleared advanced filter, for "Clear filters". */
 const NO_FILTERS: Partial<BrowseFilters> = {
+  favorites: undefined,
   model: undefined,
   repo: undefined,
   updated: undefined,
@@ -37,6 +39,9 @@ export function FiltersPanel({ id, open, filters, onChange }: Readonly<FiltersPa
   const repoHintId = useId()
   const updatedId = useId()
   const starsId = useId()
+  const favoritesId = useId()
+  // Favorites need an account: the filter is only offered once signed in.
+  const { data: user } = useCurrentUser()
   // A value typed into the URL that isn't a preset is still shown, so the select can't lie.
   const starOptions = [...STAR_OPTIONS, ...(filters.stars ? [filters.stars] : [])]
     .filter((value, index, all) => all.indexOf(value) === index)
@@ -46,6 +51,21 @@ export function FiltersPanel({ id, open, filters, onChange }: Readonly<FiltersPa
   return (
     <section id={id} className="filters-panel surface" hidden={!open} aria-label="Advanced filters">
       <div className="filters-panel__fields">
+        {user && (
+          <div className="field">
+            <label className="checkbox" htmlFor={favoritesId}>
+              <input
+                id={favoritesId}
+                type="checkbox"
+                checked={Boolean(filters.favorites)}
+                onChange={(event) => {
+                  onChange({ favorites: event.target.checked || undefined })
+                }}
+              />
+              Only my favorites
+            </label>
+          </div>
+        )}
         <ModelFamilyFilter
           value={filters.model}
           onChange={(model) => {

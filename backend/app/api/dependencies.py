@@ -14,6 +14,7 @@ from app.integrations.github.client import GitHubClient
 from app.integrations.oauth.base import OAuthProvider
 from app.models.auth import UserRead
 from app.models.catalog import ItemKind
+from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
 from app.repositories.sessions import SessionRepository
@@ -22,6 +23,7 @@ from app.repositories.users import UserRepository
 from app.services.auth import AuthService
 from app.services.catalog import CatalogService
 from app.services.downloads import DownloadLimits, DownloadService
+from app.services.favorites import FavoriteService
 from app.services.index_jobs import IndexJobService
 from app.services.stats import StatsService
 
@@ -44,6 +46,7 @@ def get_catalog_service(
     return CatalogService(
         items={kind: ItemRepository(db, kind) for kind in ItemKind},
         repositories=SourceRepositoryRepository(db),
+        favorites=FavoriteRepository(db),
     )
 
 
@@ -123,6 +126,7 @@ def get_auth_service(
         session_ttl=timedelta(days=settings.auth_session_days),
         providers=providers,
         state_secret=secret,
+        favorites=FavoriteRepository(db),
     )
 
 
@@ -149,3 +153,12 @@ async def require_user(user: CurrentUserDep) -> UserRead:
 
 
 RequiredUserDep = Annotated[UserRead, Depends(require_user)]
+
+
+def get_favorite_service(db: DatabaseDep) -> FavoriteService:
+    return FavoriteService(
+        FavoriteRepository(db), {kind: ItemRepository(db, kind) for kind in ItemKind}
+    )
+
+
+FavoriteServiceDep = Annotated[FavoriteService, Depends(get_favorite_service)]

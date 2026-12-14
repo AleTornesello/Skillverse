@@ -44,6 +44,8 @@ export interface BrowseFilters {
   perRepo?: number
   /** Omitted for the default order: best match while searching, otherwise most popular. */
   sort?: SortOption
+  /** Only the signed-in user's favorites. */
+  favorites?: boolean
 }
 
 function pick<T extends string>(options: Record<T, string>, value: string | null): T | undefined {
@@ -76,6 +78,7 @@ export function parseFilters(params: URLSearchParams): BrowseFilters {
     stars: parseCount(params.get('stars'), 1),
     perRepo: parseCount(params.get('per_repo'), 1, MAX_PER_REPO),
     sort: pick(SORT_OPTIONS, params.get('sort')),
+    favorites: params.get('favorites') === '1' || undefined,
   }
 }
 
@@ -89,6 +92,7 @@ export function filtersToParams(filters: BrowseFilters, page = 1): URLSearchPara
   if (filters.stars) params.set('stars', String(filters.stars))
   if (filters.perRepo) params.set('per_repo', String(filters.perRepo))
   if (filters.sort) params.set('sort', filters.sort)
+  if (filters.favorites) params.set('favorites', '1')
   if (page > 1) params.set('page', String(page))
   return params
 }
@@ -101,9 +105,14 @@ export function filtersQuery(filters: BrowseFilters): string {
 
 /** How many advanced filters are set (the search text and the sort order don't count). */
 export function activeFilterCount(filters: BrowseFilters): number {
-  return [filters.model, filters.repo, filters.updated, filters.stars, filters.perRepo].filter(
-    Boolean,
-  ).length
+  return [
+    filters.favorites,
+    filters.model,
+    filters.repo,
+    filters.updated,
+    filters.stars,
+    filters.perRepo,
+  ].filter(Boolean).length
 }
 
 export function hasCriteria(filters: BrowseFilters): boolean {
@@ -158,6 +167,7 @@ export function toQueryFilters(filters: BrowseFilters, now: Date = new Date()): 
     modelFamily: filters.model,
     repository: filters.repo,
     minStars: filters.stars,
+    favorites: filters.favorites,
     ...updatedRange(filters.updated, now),
   }
 }

@@ -25,7 +25,9 @@ from app.models.catalog import (
     Tool,
     WorkflowDetails,
 )
+from app.models.favorites import FavoriteDocument
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
@@ -603,3 +605,65 @@ async def test_deleting_a_user_and_their_sessions(db: AsyncDatabase[MongoDocumen
     assert await sessions.find_active("a1", now=NOW) is None
     assert await sessions.find_active("a2", now=NOW) is None
     assert await sessions.find_active("b1", now=NOW) is not None
+
+
+async def test_favorites_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = FavoriteRepository(db)
+
+    def favorite(kind: ItemKind, item_id: str, minutes: int, user: str = "u1") -> FavoriteDocument:
+        return FavoriteDocument(
+            user_id=user, kind=kind, item_id=item_id, created_at=NOW + timedelta(minutes=minutes)
+        )
+
+    await repo.add(favorite(ItemKind.AGENT, "a1", 1))
+    await repo.add(favorite(ItemKind.SKILL, "s1", 2))
+    await repo.add(favorite(ItemKind.AGENT, "a2", 3))
+    # Saving again keeps one favorite, with its first time.
+    await repo.add(favorite(ItemKind.AGENT, "a1", 9))
+    await repo.add(favorite(ItemKind.AGENT, "a1", 1, user="u2"))
+
+    listed = await repo.list_for_user("u1")
+    assert [(f.kind, f.item_id) for f in listed] == [
+        (ItemKind.AGENT, "a2"),
+        (ItemKind.SKILL, "s1"),
+        (ItemKind.AGENT, "a1"),
+    ]
+    assert listed[2].created_at == NOW + timedelta(minutes=1)
+    agents = await repo.list_for_user("u1", ItemKind.AGENT)
+    assert [f.item_id for f in agents] == ["a2", "a1"]
+    assert sorted(await repo.item_ids("u1", ItemKind.AGENT)) == ["a1", "a2"]
+    assert await repo.count("u1") == 3
+
+    await repo.remove("u1", ItemKind.AGENT, "a2")
+    await repo.remove("u1", ItemKind.AGENT, "missing")
+    assert await repo.item_ids("u1", ItemKind.AGENT) == ["a1"]
+
+    await repo.delete_for_user("u1")
+    assert await repo.count("u1") == 0
+    assert await repo.count("u2") == 1
+
+
+async def test_find_and_get_many_by_item_ids(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ItemRepository(db, ItemKind.AGENT)
+    for name in ["alpha", "beta", "gamma"]:
+        await repo.upsert(doc(name, "qa"))
+    everything, _ = await repo.find(ItemFilter(), sort=ItemSort.NAME, skip=0, limit=10)
+    ids = {item.name: item.id for item in everything}
+
+    picked, total = await repo.find(
+        ItemFilter(item_ids=(ids["gamma"], ids["alpha"], "not-an-id")),
+        sort=ItemSort.NAME,
+        skip=0,
+        limit=10,
+    )
+    assert [i.name for i in picked] == ["alpha", "gamma"]
+    assert total == 2
+    none, total = await repo.find(ItemFilter(item_ids=()), sort=ItemSort.NAME, skip=0, limit=10)
+    assert (none, total) == ([], 0)
+    counts, _ = await repo.category_counts(ItemFilter(item_ids=(ids["beta"],)), skip=0, limit=10)
+    assert counts == [("qa", 1)]
+
+    found = await repo.get_many([ids["beta"], "000000000000000000000000", "bad"])
+    assert list(found) == [ids["beta"]]
+    assert found[ids["beta"]].name == "beta"
+    assert await repo.get_many(["bad"]) == {}

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 
 import { useItem, type ItemKind } from '../../api/catalog'
+import { FavoriteButton } from '../../components/FavoriteButton'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
 import { StaleNotice } from '../../components/StaleNotice'
@@ -37,7 +38,10 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
             <p className="eyebrow">
               {KIND_LABELS[kind].singular} · {categoryLabel(item.category)}
             </p>
-            <h2 id="item-detail-title">{item.name}</h2>
+            <div className="item-detail__title-row">
+              <h2 id="item-detail-title">{item.name}</h2>
+              <FavoriteButton kind={kind} id={item.id} name={item.name} variant="labelled" />
+            </div>
             {item.description && <p className="item-detail__description">{item.description}</p>}
             <ModelBadges {...item} />
             <StaleNotice lastActivityAt={item.last_activity_at} variant="banner" />

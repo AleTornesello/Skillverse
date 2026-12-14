@@ -1,5 +1,7 @@
 """Read side of the catalog, used by the web-facing API."""
 
+from dataclasses import replace
+
 from app.core.errors import NotFoundError
 from app.models.catalog import (
     CatalogItemRead,
@@ -9,6 +11,7 @@ from app.models.catalog import (
     Page,
     RepositoryRead,
 )
+from app.repositories.favorites import FavoriteRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
 from app.repositories.source_repositories import SourceRepositoryRepository
 
@@ -28,15 +31,38 @@ class CatalogService:
         self,
         items: dict[ItemKind, ItemRepository],
         repositories: SourceRepositoryRepository,
+        favorites: FavoriteRepository | None = None,
     ) -> None:
         self._items = items
         self._repositories = repositories
+        self._favorites = favorites
+
+    async def _scoped(
+        self, kind: ItemKind, item_filter: ItemFilter, favorites_of: str | None
+    ) -> ItemFilter:
+        """The filter, narrowed to the favorites of user `favorites_of` when set."""
+        if favorites_of is None:
+            return item_filter
+        if self._favorites is None:
+            raise RuntimeError("CatalogService needs a FavoriteRepository to filter favorites")
+        ids = await self._favorites.item_ids(favorites_of, kind)
+        return replace(item_filter, item_ids=tuple(ids))
 
     async def list_categories(
-        self, kind: ItemKind, item_filter: ItemFilter, *, page: int, page_size: int
+        self,
+        kind: ItemKind,
+        item_filter: ItemFilter,
+        *,
+        page: int,
+        page_size: int,
+        favorites_of: str | None = None,
     ) -> Page[CategoryRead]:
+        """Categories with matching items; with `favorites_of` (a user id), only that user's
+        favorites count."""
         rows, total = await self._items[kind].category_counts(
-            item_filter, skip=(page - 1) * page_size, limit=page_size
+            await self._scoped(kind, item_filter, favorites_of),
+            skip=(page - 1) * page_size,
+            limit=page_size,
         )
         categories = [
             CategoryRead(slug=slug, name=category_display_name(slug), count=count)
@@ -53,9 +79,11 @@ class CatalogService:
         page: int,
         page_size: int,
         per_repo: int | None = None,
+        favorites_of: str | None = None,
     ) -> Page[CatalogItemSummary]:
+        """One page of items; with `favorites_of` (a user id), only that user's favorites."""
         items, total = await self._items[kind].find(
-            item_filter,
+            await self._scoped(kind, item_filter, favorites_of),
             sort=sort,
             skip=(page - 1) * page_size,
             limit=page_size,

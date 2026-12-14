@@ -90,6 +90,16 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return (await response.json()) as T
 }
 
+/** PUT an API resource that takes no body. Session cookies go along: the API is on the same origin. */
+export async function apiPut(path: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json' },
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw await errorFrom(response)
+}
+
 /** DELETE an API resource. Session cookies go along: the API is on the same origin. */
 export async function apiDelete(path: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}${path}`, {

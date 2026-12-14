@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api import auth, categories, health, index_jobs, repositories, stats
+from app.api import auth, categories, favorites, health, index_jobs, repositories, stats
 from app.api.items import create_items_router
 from app.models.catalog import ItemKind
 
@@ -15,3 +15,4 @@ api_router.include_router(repositories.router)
 api_router.include_router(index_jobs.router)
 api_router.include_router(stats.router)
 api_router.include_router(auth.router)
+api_router.include_router(favorites.router)

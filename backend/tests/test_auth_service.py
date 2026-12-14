@@ -4,8 +4,10 @@ import pytest
 
 from app.core.errors import InvalidCredentialsError
 from app.models.auth import LoginRequest, UserCreate
+from app.models.catalog import ItemKind
+from app.models.favorites import FavoriteDocument
 from app.services.auth import AuthService, safe_next_path, username_candidates
-from tests.fakes import FakeSessionRepository, FakeUserRepository
+from tests.fakes import FakeFavoriteRepository, FakeSessionRepository, FakeUserRepository
 
 PASSWORD = "password-1"  # noqa: S105
 
@@ -69,3 +71,23 @@ async def test_oauth_only_accounts_cannot_sign_in_with_a_password() -> None:
 
     with pytest.raises(InvalidCredentialsError):
         await service.sign_in(LoginRequest(username="ada", password=PASSWORD))
+
+
+async def test_deleting_an_account_erases_its_favorites() -> None:
+    favorites = FakeFavoriteRepository()
+    service = AuthService(
+        FakeUserRepository(),  # type: ignore[arg-type]
+        FakeSessionRepository(),  # type: ignore[arg-type]
+        session_ttl=timedelta(days=1),
+        favorites=favorites,  # type: ignore[arg-type]
+    )
+    signed_in = await service.register(UserCreate(username="ada", password=PASSWORD))
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    for user_id in [signed_in.user.id, "someone-else"]:
+        await favorites.add(
+            FavoriteDocument(user_id=user_id, kind=ItemKind.SKILL, item_id="s1", created_at=now)
+        )
+
+    await service.delete_account(signed_in.user.id)
+
+    assert [f.user_id for f in favorites.favorites] == ["someone-else"]

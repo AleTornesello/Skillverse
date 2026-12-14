@@ -1,6 +1,9 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { mockApi } from '../../test/mockApi'
 
 import { useBrowseFilters } from './useBrowseFilters'
 
@@ -14,7 +17,11 @@ function renderBrowseFilters(url: string) {
   const router = createMemoryRouter([{ path: '/agents', element: <Probe /> }], {
     initialEntries: [url],
   })
-  render(<RouterProvider router={router} />)
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
   const hook = () => {
     if (!result.current) throw new Error('hook not rendered')
     return result.current
@@ -23,6 +30,10 @@ function renderBrowseFilters(url: string) {
 }
 
 describe('useBrowseFilters', () => {
+  beforeEach(() => {
+    mockApi({})
+  })
+
   it('reads the filters and page from the URL', () => {
     const { hook } = renderBrowseFilters('/agents?q=lint&page=3')
 

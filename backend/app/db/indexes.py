@@ -105,6 +105,15 @@ INDEXES: dict[str, list[IndexModel]] = {
         # Account deletion ends all of the user's sessions.
         IndexModel([("user_id", ASCENDING)]),
     ],
+    collections.FAVORITES: [
+        # One favorite per user and item; also serves the favorites filter (ids of one kind).
+        IndexModel(
+            [("user_id", ASCENDING), ("kind", ASCENDING), ("item_id", ASCENDING)], unique=True
+        ),
+        # The account page's list, newest first, of every kind or of one; account deletion.
+        IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)]),
+        IndexModel([("user_id", ASCENDING), ("kind", ASCENDING), ("created_at", DESCENDING)]),
+    ],
 }
 
 

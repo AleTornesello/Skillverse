@@ -22,6 +22,7 @@ export function useBrowseFilters() {
       latest.current = next
       setParams(next, options)
     },
+    // Stryker disable next-line ArrayDeclaration: an older `setParams` sets the same URL, as it is only given whole params
     [setParams],
   )
 
@@ -31,6 +32,7 @@ export function useBrowseFilters() {
     (patch: Partial<BrowseFilters>, options: { replace?: boolean } = {}) => {
       navigate(filtersToParams({ ...parseFilters(latest.current), ...patch }), options)
     },
+    // Stryker disable next-line ArrayDeclaration: an older `navigate` behaves the same (see above)
     [navigate],
   )
 
@@ -38,12 +40,17 @@ export function useBrowseFilters() {
     (next: number) => {
       navigate(filtersToParams(parseFilters(latest.current), next))
     },
+    // Stryker disable next-line ArrayDeclaration: an older `navigate` behaves the same (see above)
     [navigate],
   )
 
-  const clearAll = useCallback(() => {
-    navigate(new URLSearchParams())
-  }, [navigate])
+  const clearAll = useCallback(
+    () => {
+      navigate(new URLSearchParams())
+    },
+    // Stryker disable next-line ArrayDeclaration: an older `navigate` behaves the same (see above)
+    [navigate],
+  )
 
   return { filters, page, update, setPage, clearAll }
 }

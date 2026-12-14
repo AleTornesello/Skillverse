@@ -59,6 +59,7 @@ export function isValidRepository(value: string) {
 
 /** A whole number from `min` to `max`, or `undefined`. */
 export function parseCount(value: string | null, min: number, max = Number.MAX_SAFE_INTEGER) {
+  // Stryker disable next-line ConditionalExpression: the pattern rejects null too ("null"); the check is for the type
   if (value === null || !/^\d+$/.test(value)) return undefined
   const count = Number(value)
   return count >= min && count <= max ? count : undefined

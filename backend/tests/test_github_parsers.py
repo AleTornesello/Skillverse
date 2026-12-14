@@ -1,14 +1,19 @@
+import hashlib
+
 import pytest
 
 from app.integrations.github.parsers import (
     Candidate,
+    content_hash,
     detect_candidate,
     detect_model_family,
     detect_tool,
+    is_workflow_path,
     parse_definition,
+    slugify,
     split_frontmatter,
 )
-from app.models.catalog import UNCATEGORIZED, ItemKind, ModelFamily, Tool
+from app.models.catalog import UNCATEGORIZED, CatalogItemFields, ItemKind, ModelFamily, Tool
 
 
 @pytest.mark.parametrize(
@@ -53,6 +58,18 @@ def test_detect_tool_ignores_file_name() -> None:
     assert detect_tool(".qoder/agents/reviewer.md") == Tool.QODER
     assert detect_tool("x/.antigravity/skills/a/SKILL.md") == Tool.ANTIGRAVITY
     assert detect_tool(".agents/skills/a/SKILL.md") == Tool.UNKNOWN
+    assert detect_tool(".cursor/reviewer.md") == Tool.CURSOR
+
+
+def test_agents_md_is_never_a_definition() -> None:
+    assert detect_candidate("agents/AGENTS.md") is None
+    assert not is_workflow_path(".github/workflows/AGENTS.md")
+    assert is_workflow_path(".github/workflows/triage.md")
+
+
+def test_slugify() -> None:
+    assert slugify("  Machine Learning, NLP! ") == "machine-learning-nlp"
+    assert slugify("x" * 80) == "x" * 50
 
 
 @pytest.mark.parametrize(
@@ -169,8 +186,8 @@ def test_long_values_are_capped() -> None:
 
 
 def test_content_hash_ignores_frontmatter_and_case_of_name() -> None:
-    from app.integrations.github.parsers import content_hash
-
+    expected = hashlib.sha256(b"a11y-audit\nBody").hexdigest()
+    assert content_hash(" A11y-Audit ", "Body\n") == expected
     assert content_hash("A11y-Audit", "Body\n") == content_hash("a11y-audit", "Body")
     assert content_hash("a11y-audit", "Body") != content_hash("a11y-audit", "Other body")
 
@@ -285,3 +302,106 @@ def test_quoted_on_key_is_read_too() -> None:
     frontmatter, _ = split_frontmatter('---\n"on": issues\n---\nx')
 
     assert frontmatter == {"on": "issues"}
+
+
+AGENT_CANDIDATE = Candidate(ItemKind.AGENT, Tool.UNKNOWN)
+
+
+@pytest.mark.parametrize(
+    ("path", "name"),
+    [
+        (".github/agents/planner.agent.md", "planner"),
+        ("agents/notes.md", "notes"),
+    ],
+)
+def test_agent_without_a_name_is_named_after_its_file(path: str, name: str) -> None:
+    fields = parse_definition(path, "---\ndescription: Plans.\n---\nPlan.", AGENT_CANDIDATE)
+
+    assert fields is not None
+    assert fields.name == name
+
+
+def test_comma_separated_tags_are_split_on_commas_only() -> None:
+    text = "---\nname: x\ntags: machine learning, NLP, , nlp\n---\nbody"
+
+    fields = parse_definition("agents/x.md", text, AGENT_CANDIDATE)
+
+    assert fields is not None
+    assert fields.tags == ["machine-learning", "nlp"]
+
+
+def test_agent_model_is_capped() -> None:
+    text = f"---\nname: x\nmodel: {'m' * 300}\n---\nbody"
+
+    fields = parse_definition("agents/x.md", text, AGENT_CANDIDATE)
+
+    assert fields is not None
+    assert fields.model == "m" * 200
+
+
+def test_nested_frontmatter_is_flattened_in_flow_style() -> None:
+    text = "---\nname: x\nmeta: {a: {b: 1, c: [2, 3]}, d: [4, 5]}\n---\nbody"
+
+    fields = parse_definition("agents/x.md", text, AGENT_CANDIDATE)
+
+    assert fields is not None
+    assert fields.frontmatter["meta"] == "a: {b: 1, c: [2, 3]}, d: [4, 5]"
+
+
+def _workflow(frontmatter: str) -> CatalogItemFields:
+    fields = parse_definition(
+        ".github/workflows/x.md", f"---\n{frontmatter}\n---\nDo it.", WORKFLOW_CANDIDATE
+    )
+    assert fields is not None
+    assert fields.workflow is not None
+    return fields
+
+
+def test_workflow_schedules_as_a_string_or_a_list_of_strings() -> None:
+    single = _workflow('on:\n  schedule: "0 9 * * 1"')
+    listed = _workflow('on:\n  schedule: ["0 9 * * 1", {cron: "0 18 * * 5"}]')
+
+    assert single.workflow is not None
+    assert single.workflow.schedules == ["0 9 * * 1"]
+    assert listed.workflow is not None
+    assert listed.workflow.schedules == ["0 9 * * 1", "0 18 * * 5"]
+
+
+def test_workflow_triggers_and_schedules_are_capped() -> None:
+    cron = _workflow(f'on:\n  schedule: "{"1" * 150}"')
+    fuzzy = _workflow(f"on: daily {'x' * 150}")
+    event = _workflow("on: issues")
+
+    assert cron.workflow is not None
+    assert cron.workflow.schedules == ["1" * 100]
+    assert fuzzy.workflow is not None
+    assert fuzzy.workflow.schedules == [f"daily {'x' * 94}"]
+    assert event.workflow is not None
+    assert event.workflow.triggers == ["issues"]
+
+
+def test_workflow_engine_values_are_capped_and_blank_ones_dropped() -> None:
+    long_id = _workflow(f"on: issues\nengine: {'e' * 80}")
+    mapping = _workflow(f"on: issues\nengine: {{id: {'e' * 80}, model: {'m' * 300}}}")
+    blank = _workflow('on: issues\nengine: " "')
+
+    assert long_id.workflow is not None
+    assert long_id.workflow.engine == "e" * 50
+    assert mapping.workflow is not None
+    assert mapping.workflow.engine == "e" * 50
+    assert mapping.model == "m" * 200
+    assert blank.workflow is not None
+    assert blank.workflow.engine is None
+
+
+def test_workflow_model_is_capped() -> None:
+    fields = _workflow(f"on: issues\nmodel: {'m' * 300}")
+
+    assert fields.model == "m" * 200
+
+
+def test_blank_workflow_permissions_are_ignored() -> None:
+    fields = _workflow('on: issues\npermissions: " "')
+
+    assert fields.workflow is not None
+    assert fields.workflow.permissions == {}

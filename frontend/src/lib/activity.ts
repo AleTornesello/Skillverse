@@ -11,6 +11,7 @@ function parse(value: string | null | undefined): Date | undefined {
  * Unknown dates (not fetched yet) are never stale. */
 export function isStale(lastActivityAt: string | null | undefined, now: Date = new Date()) {
   const date = parse(lastActivityAt)
+  // Stryker disable next-line ConditionalExpression: `undefined < cutoff` is false as well; kept for clarity
   if (date === undefined) return false
   const cutoff = new Date(now)
   cutoff.setMonth(cutoff.getMonth() - STALE_AFTER_MONTHS)

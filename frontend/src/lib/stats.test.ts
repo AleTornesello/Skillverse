@@ -9,6 +9,7 @@ describe('stats formatting', () => {
 
   it('keeps large counts short', () => {
     expect(formatCompact(9999)).toBe('9,999')
+    expect(formatCompact(10_000)).toBe('10K')
     expect(formatCompact(48_200)).toBe('48.2K')
     expect(formatCompact(1_250_000)).toBe('1.3M')
   })
@@ -16,6 +17,7 @@ describe('stats formatting', () => {
   it('rounds shares and flags tiny ones', () => {
     expect(formatShare(1, 3)).toBe('33%')
     expect(formatShare(1, 1000)).toBe('<1%')
+    expect(formatShare(1, 100)).toBe('1%')
     expect(formatShare(0, 10)).toBe('0%')
     expect(formatShare(5, 0)).toBe('0%')
   })

@@ -5,6 +5,7 @@ import {
   effectiveSort,
   filtersQuery,
   filtersToParams,
+  hasCriteria,
   parseFilters,
   toQueryFilters,
   updatedRange,
@@ -58,6 +59,24 @@ describe('filters', () => {
     expect(filtersToParams({ stars: 500, perRepo: 4 }).toString()).toBe('stars=500&per_repo=4')
   })
 
+  it('accepts the smallest and largest counts', () => {
+    expect(parseFilters(new URLSearchParams('stars=1&per_repo=100'))).toMatchObject({
+      stars: 1,
+      perRepo: 100,
+    })
+  })
+
+  it('trims the repository filter before checking it', () => {
+    expect(parseFilters(new URLSearchParams('repo=+acme/tools+')).repo).toBe('acme/tools')
+  })
+
+  it('has criteria when searching or when any advanced filter is set', () => {
+    expect(hasCriteria({})).toBe(false)
+    expect(hasCriteria({ sort: 'name' })).toBe(false)
+    expect(hasCriteria({ q: 'x' })).toBe(true)
+    expect(hasCriteria({ model: 'claude' })).toBe(true)
+  })
+
   it('counts advanced filters but not the search text or the sort', () => {
     expect(activeFilterCount({ q: 'x', sort: 'name' })).toBe(0)
     expect(activeFilterCount({ model: 'claude', repo: 'acme', updated: 'outdated' })).toBe(3)
@@ -75,6 +94,7 @@ describe('filters', () => {
   it('turns "last updated" choices into date bounds from the start of the day', () => {
     expect(updatedRange(undefined, NOW)).toEqual({})
     expect(updatedRange('month', NOW)).toEqual({ updatedAfter: '2026-11-10T00:00:00.000Z' })
+    expect(updatedRange('quarter', NOW)).toEqual({ updatedAfter: '2026-09-10T00:00:00.000Z' })
     expect(updatedRange('current', NOW)).toEqual({ updatedAfter: '2026-07-10T00:00:00.000Z' })
     expect(updatedRange('outdated', NOW)).toEqual({ updatedBefore: '2026-07-10T00:00:00.000Z' })
   })

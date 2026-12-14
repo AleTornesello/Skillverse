@@ -11,6 +11,9 @@ function ago(seconds: number) {
 describe('formatRelativeTime', () => {
   it.each([
     [10, 'now'],
+    [59, 'now'],
+    [60, '1 minute ago'],
+    [60 * 60, '1 hour ago'],
     [5 * 60, '5 minutes ago'],
     [3 * 60 * 60, '3 hours ago'],
     [26 * 60 * 60, 'yesterday'],

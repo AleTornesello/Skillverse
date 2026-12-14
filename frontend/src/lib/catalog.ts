@@ -20,7 +20,7 @@ export const KIND_LABELS: Record<ItemKind, { singular: string; plural: string; s
 }
 
 export function kindFromPath(value: string | undefined): ItemKind | undefined {
-  return Object.hasOwn(KIND_BY_PATH, value ?? '') ? KIND_BY_PATH[value as KindPath] : undefined
+  return Object.hasOwn(KIND_BY_PATH, String(value)) ? KIND_BY_PATH[value as KindPath] : undefined
 }
 
 export const MODEL_FAMILY_LABELS: Record<ModelFamily, string> = {

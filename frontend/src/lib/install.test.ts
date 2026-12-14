@@ -51,6 +51,8 @@ describe('projectPath', () => {
   it('keeps the path from the tool folder on', () => {
     expect(projectPath('plugins/x/.claude/agents/a.md')).toBe('.claude/agents/a.md')
     expect(projectPath('agents/a.md')).toBeNull()
+    // Only folders count: a file named like a tool folder is not one.
+    expect(projectPath('docs/.github')).toBeNull()
   })
 })
 
@@ -86,22 +88,60 @@ describe('agentInstallOptions', () => {
 
     const options = agentInstallOptions(item)
 
-    const raw = encodeURIComponent(
-      'https://raw.githubusercontent.com/acme/tools/abc/.github/agents/bug-hunter.agent.md',
-    )
-    expect(options[0]).toMatchObject({
-      type: 'link',
-      links: [
-        { href: `vscode:chat-agent/install?url=${raw}` },
-        { href: `vscode-insiders:chat-agent/install?url=${raw}` },
+    const raw = (path: string) => `https://raw.githubusercontent.com/acme/tools/abc/${path}`
+    const copilotUrl = encodeURIComponent(raw('.github/agents/bug-hunter.agent.md'))
+    const note = 'Run it in your project folder to save the agent where the tool reads it.'
+    expect(options).toEqual([
+      {
+        type: 'link',
+        id: 'vscode',
+        app: 'VS Code (GitHub Copilot)',
+        note: 'Opens VS Code and asks before adding the agent.',
+        links: [
+          { label: 'Install in VS Code', href: `vscode:chat-agent/install?url=${copilotUrl}` },
+          {
+            label: 'VS Code Insiders',
+            href: `vscode-insiders:chat-agent/install?url=${copilotUrl}`,
+          },
+        ],
+      },
+      {
+        type: 'command',
+        id: 'file:.claude/agents/bug-hunter.md',
+        app: 'Claude Code',
+        note,
+        command: `curl -fsSL --create-dirs -o .claude/agents/bug-hunter.md ${raw('.claude/agents/bug-hunter.md')}`,
+      },
+      {
+        type: 'command',
+        id: 'file:.github/agents/bug-hunter.agent.md',
+        app: 'GitHub Copilot',
+        note,
+        command: `curl -fsSL --create-dirs -o .github/agents/bug-hunter.agent.md ${raw('.github/agents/bug-hunter.agent.md')}`,
+      },
+    ])
+  })
+
+  it('falls back to the item path when it has no variants', () => {
+    const item = detail({ path: '.claude/agents/x.md', tool: 'claude-code', variants: [] })
+
+    expect(agentInstallOptions(item).map((option) => option.id)).toEqual([
+      'file:.claude/agents/x.md',
+    ])
+  })
+
+  it('offers one command per project path and names unknown tools "Other tools"', () => {
+    const variant = { html_url: '', model_family: 'unknown', model: null } as const
+    const item = detail({
+      variants: [
+        { ...variant, path: 'a/.windsurf/agents/x.md', tool: 'unknown' },
+        { ...variant, path: 'b/.windsurf/agents/x.md', tool: 'unknown' },
       ],
     })
-    expect(options.slice(1).map((option) => option.app)).toEqual(['Claude Code', 'GitHub Copilot'])
-    expect(options[1]).toMatchObject({
-      type: 'command',
-      command:
-        'curl -fsSL --create-dirs -o .claude/agents/bug-hunter.md https://raw.githubusercontent.com/acme/tools/abc/.claude/agents/bug-hunter.md',
-    })
+
+    expect(agentInstallOptions(item).map((option) => [option.id, option.app])).toEqual([
+      ['file:.windsurf/agents/x.md', 'Other tools'],
+    ])
   })
 
   it('offers nothing for a file outside any tool folder', () => {
@@ -118,9 +158,24 @@ describe('workflowInstallOptions', () => {
       html_url: 'https://github.com/acme/tools/blob/abc/.github/workflows/issue-triage.md',
     })
 
-    expect(options.map((option) => (option.type === 'command' ? option.command : ''))).toEqual([
-      'gh aw add acme/tools/.github/workflows/issue-triage.md@abc',
-      'gh aw add-wizard https://github.com/acme/tools/blob/abc/.github/workflows/issue-triage.md',
+    expect(options).toEqual([
+      {
+        type: 'command',
+        id: 'gh-aw-add',
+        app: 'GitHub CLI (gh aw)',
+        note:
+          'Run it in your repository to add the workflow and compile it. Needs the extension: ' +
+          'gh extension install github/gh-aw.',
+        command: 'gh aw add acme/tools/.github/workflows/issue-triage.md@abc',
+      },
+      {
+        type: 'command',
+        id: 'gh-aw-wizard',
+        app: 'Guided setup',
+        note: 'Asks for the AI engine and its secret, then adds the workflow in a pull request.',
+        command:
+          'gh aw add-wizard https://github.com/acme/tools/blob/abc/.github/workflows/issue-triage.md',
+      },
     ])
   })
 })

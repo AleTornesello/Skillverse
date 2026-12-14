@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 
 import { API_BASE_URL, ApiError, apiDelete, apiGet, apiPost } from './client'
 import type { components } from './schema'
@@ -84,9 +85,9 @@ export function useDeleteAccount() {
 /** Forgets the signed-in user in the client (after the session ended on the server). */
 export function useSignedOut() {
   const queryClient = useQueryClient()
-  return () => {
+  return useCallback(() => {
     queryClient.setQueryData(CURRENT_USER_KEY, null)
-  }
+  }, [queryClient])
 }
 
 /**

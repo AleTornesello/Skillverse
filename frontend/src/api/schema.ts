@@ -451,6 +451,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the signed-in user's favorites, newest first, with their items
+         * @description Favorites whose item is no longer indexed are left out.
+         */
+        get: operations["list_favorites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List which items the signed-in user saved as favorites (kinds and ids only) */
+        get: operations["list_favorite_ids"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/{kind}/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a skill, agent or workflow as a favorite
+         * @description Saving one that is already a favorite changes nothing. Fails with `favorites_limit_reached` when the user has as many favorites as allowed.
+         */
+        put: operations["add_favorite"];
+        post?: never;
+        /**
+         * Remove a favorite
+         * @description Removing one that isn't a favorite changes nothing.
+         */
+        delete: operations["remove_favorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -600,6 +661,36 @@ export interface components {
             error: components["schemas"]["ErrorDetail"];
         };
         /**
+         * FavoriteKey
+         * @description Which item is a favorite.
+         */
+        FavoriteKey: {
+            kind: components["schemas"]["ItemKind"];
+            /** Item Id */
+            item_id: string;
+        };
+        /**
+         * FavoriteKeysRead
+         * @description Every favorite of the signed-in user, newest first, to mark them in lists.
+         */
+        FavoriteKeysRead: {
+            /** Items */
+            items: components["schemas"]["FavoriteKey"][];
+        };
+        /**
+         * FavoriteRead
+         * @description A favorite with the item it points to.
+         */
+        FavoriteRead: {
+            kind: components["schemas"]["ItemKind"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            item: components["schemas"]["CatalogItemSummary"];
+        };
+        /**
          * GrowthPoint
          * @description Catalog size at the end of one week: items and repositories first indexed by then that
          *     are still in the catalog (removed ones are not counted back).
@@ -737,6 +828,17 @@ export interface components {
         Page_CategoryRead_: {
             /** Items */
             items: components["schemas"]["CategoryRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** Page[FavoriteRead] */
+        Page_FavoriteRead_: {
+            /** Items */
+            items: components["schemas"]["FavoriteRead"][];
             /** Total */
             total: number;
             /** Page */
@@ -966,6 +1068,8 @@ export interface operations {
                 updated_before?: string | null;
                 /** @description Only items of repositories with at least this many stars */
                 min_stars?: number | null;
+                /** @description Only the signed-in user's favorites. Answers 401 `unauthorized` to anonymous visitors. */
+                favorites?: boolean;
             };
             header?: never;
             path?: never;
@@ -980,6 +1084,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_CategoryRead_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1014,6 +1127,8 @@ export interface operations {
                 updated_before?: string | null;
                 /** @description Only items of repositories with at least this many stars */
                 min_stars?: number | null;
+                /** @description Only the signed-in user's favorites. Answers 401 `unauthorized` to anonymous visitors. */
+                favorites?: boolean;
             };
             header?: never;
             path?: never;
@@ -1028,6 +1143,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_CatalogItemSummary_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1151,6 +1275,8 @@ export interface operations {
                 updated_before?: string | null;
                 /** @description Only items of repositories with at least this many stars */
                 min_stars?: number | null;
+                /** @description Only the signed-in user's favorites. Answers 401 `unauthorized` to anonymous visitors. */
+                favorites?: boolean;
             };
             header?: never;
             path?: never;
@@ -1165,6 +1291,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_CatalogItemSummary_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1290,6 +1425,8 @@ export interface operations {
                 updated_before?: string | null;
                 /** @description Only items of repositories with at least this many stars */
                 min_stars?: number | null;
+                /** @description Only the signed-in user's favorites. Answers 401 `unauthorized` to anonymous visitors. */
+                favorites?: boolean;
             };
             header?: never;
             path?: never;
@@ -1304,6 +1441,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_CatalogItemSummary_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1939,6 +2085,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_favorites: {
+        parameters: {
+            query?: {
+                /** @description Only favorites of this kind */
+                kind?: components["schemas"]["ItemKind"] | null;
+                /** @description 1-based page number */
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_FavoriteRead_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_favorite_ids: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteKeysRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_favorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_favorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["ItemKind"];
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

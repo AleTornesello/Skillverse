@@ -45,7 +45,8 @@ export function PrivacyPage() {
           account, your name, your email address and your profile picture, as the provider shares
           them;
         </li>
-        <li>your active sign-in sessions, stored as hashes of a random token.</li>
+        <li>your active sign-in sessions, stored as hashes of a random token;</li>
+        <li>the skills, agents and workflows you save as favorites, and when you saved them.</li>
       </ul>
       <p>
         This data is used only to sign you in and to provide the features that need an account, on
@@ -55,7 +56,7 @@ export function PrivacyPage() {
 
       <h2>How long data is kept</h2>
       <ul>
-        <li>Your account is kept until you delete it.</li>
+        <li>Your account and your favorites are kept until you delete them.</li>
         <li>
           A sign-in session ends when you sign out, or after 30 days at the latest, and is then
           deleted.

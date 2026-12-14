@@ -6,6 +6,8 @@ from typing import Annotated
 
 from fastapi import Depends, Query
 
+from app.api.dependencies import CurrentUserDep
+from app.core.errors import UnauthorizedError
 from app.models.catalog import ModelFamily
 from app.repositories.items import ItemFilter
 
@@ -64,3 +66,26 @@ def get_item_filter(
 
 
 ItemFilterDep = Annotated[ItemFilter, Depends(get_item_filter)]
+
+
+def get_favorites_of(
+    user: CurrentUserDep,
+    favorites: Annotated[
+        bool,
+        Query(
+            description=(
+                "Only the signed-in user's favorites. Answers 401 `unauthorized` to anonymous "
+                "visitors."
+            )
+        ),
+    ] = False,
+) -> str | None:
+    """The id of the user whose favorites the list is narrowed to, or None for no narrowing."""
+    if not favorites:
+        return None
+    if user is None:
+        raise UnauthorizedError("Sign in to see your favorites")
+    return user.id
+
+
+FavoritesOfDep = Annotated[str | None, Depends(get_favorites_of)]

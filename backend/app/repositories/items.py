@@ -60,6 +60,8 @@ class ItemFilter:
     # Only items of repositories with at least this many GitHub stars.
     min_stars: int | None = None
     q: str | None = None
+    # Only these items (e.g. a user's favorites); `None` for any item, empty for none.
+    item_ids: tuple[str, ...] | None = None
 
     def to_query(self) -> MongoDocument:
         # Identical copies of an item are listed once, through their primary copy.
@@ -87,6 +89,9 @@ class ItemFilter:
             query["repo_stars"] = {"$gte": self.min_stars}
         if self.q:
             query["$text"] = {"$search": self.q}
+        if self.item_ids is not None:
+            object_ids = [oid for oid in map(_parse_object_id, self.item_ids) if oid is not None]
+            query["_id"] = {"$in": object_ids}
         return query
 
 
@@ -263,6 +268,17 @@ class ItemRepository:
         if document is None:
             return None
         return CatalogItemRead.model_validate(_with_id(document, self._kind))
+
+    async def get_many(self, item_ids: list[str]) -> dict[str, CatalogItemSummary]:
+        """The items that still exist among `item_ids`, by id (copies included)."""
+        object_ids = [oid for oid in map(_parse_object_id, item_ids) if oid is not None]
+        if not object_ids:
+            return {}
+        cursor = self._collection.find({"_id": {"$in": object_ids}}, _SUMMARY_PROJECTION)
+        return {
+            str(doc["_id"]): CatalogItemSummary.model_validate(_with_id(doc, self._kind))
+            async for doc in cursor
+        }
 
     async def category_counts(
         self, item_filter: ItemFilter, *, skip: int, limit: int

@@ -22,6 +22,7 @@ from app.models.catalog import (
     RepositoryRead,
     Tool,
 )
+from app.models.favorites import FavoriteDocument
 from app.models.index_job import IndexJobDocument, IndexJobRead, IndexJobStats, IndexJobStatus
 from app.models.stats import RepositoryStats
 from app.repositories.items import (
@@ -45,10 +46,11 @@ def _in_repository(repository: str, repo_full_name: str) -> bool:
     return repo_full_name.lower().startswith(f"{repository.lower()}/")
 
 
-def _matches(f: ItemFilter, doc: CatalogItemDocument) -> bool:
+def _matches(f: ItemFilter, doc: CatalogItemDocument, item_id: str) -> bool:
     activity = doc.last_activity_at
     return (
         doc.is_primary
+        and (f.item_ids is None or item_id in f.item_ids)
         and (f.category is None or doc.category == f.category)
         and (f.model_family is None or f.model_family in doc.model_families)
         and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
@@ -85,7 +87,11 @@ class FakeItemRepository:
         limit: int,
         per_repo: int | None = None,
     ) -> tuple[list[CatalogItemSummary], int]:
-        ids = [item_id for item_id, doc in self.documents.items() if _matches(item_filter, doc)]
+        ids = [
+            item_id
+            for item_id, doc in self.documents.items()
+            if _matches(item_filter, doc, item_id)
+        ]
         if sort is ItemSort.CATEGORY:
             ids.sort(key=lambda i: (self.documents[i].category, self.documents[i].name))
         elif sort is ItemSort.RECENT:
@@ -115,12 +121,19 @@ class FakeItemRepository:
     async def get(self, item_id: str) -> CatalogItemRead | None:
         return self._read(item_id) if item_id in self.documents else None
 
+    async def get_many(self, item_ids: list[str]) -> dict[str, CatalogItemSummary]:
+        return {
+            i: CatalogItemSummary.model_validate(self._read(i).model_dump())
+            for i in item_ids
+            if i in self.documents
+        }
+
     async def category_counts(
         self, item_filter: ItemFilter, *, skip: int, limit: int
     ) -> tuple[list[tuple[str, int]], int]:
         counts: dict[str, int] = {}
-        for doc in self.documents.values():
-            if _matches(item_filter, doc):
+        for item_id, doc in self.documents.items():
+            if _matches(item_filter, doc, item_id):
                 counts[doc.category] = counts.get(doc.category, 0) + 1
         rows = sorted(counts.items())
         return rows[skip : skip + limit], len(rows)
@@ -456,3 +469,44 @@ class FakeSessionRepository:
 
     async def delete_for_user(self, user_id: str) -> None:
         self.sessions = {k: v for k, v in self.sessions.items() if v.user_id != user_id}
+
+
+class FakeFavoriteRepository:
+    def __init__(self) -> None:
+        self.favorites: list[FavoriteDocument] = []
+
+    def _find(self, user_id: str, kind: ItemKind, item_id: str) -> FavoriteDocument | None:
+        return next(
+            (
+                f
+                for f in self.favorites
+                if (f.user_id, f.kind, f.item_id) == (user_id, kind, item_id)
+            ),
+            None,
+        )
+
+    async def add(self, document: FavoriteDocument) -> None:
+        if self._find(document.user_id, document.kind, document.item_id) is None:
+            self.favorites.append(document)
+
+    async def remove(self, user_id: str, kind: ItemKind, item_id: str) -> None:
+        found = self._find(user_id, kind, item_id)
+        if found is not None:
+            self.favorites.remove(found)
+
+    async def list_for_user(
+        self, user_id: str, kind: ItemKind | None = None
+    ) -> list[FavoriteDocument]:
+        rows = [
+            f for f in self.favorites if f.user_id == user_id and (kind is None or f.kind == kind)
+        ]
+        return sorted(rows, key=lambda f: f.created_at, reverse=True)
+
+    async def item_ids(self, user_id: str, kind: ItemKind) -> list[str]:
+        return [f.item_id for f in await self.list_for_user(user_id, kind)]
+
+    async def count(self, user_id: str) -> int:
+        return len(await self.list_for_user(user_id))
+
+    async def delete_for_user(self, user_id: str) -> None:
+        self.favorites = [f for f in self.favorites if f.user_id != user_id]

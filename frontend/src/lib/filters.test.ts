@@ -77,6 +77,16 @@ describe('filters', () => {
     expect(hasCriteria({ model: 'claude' })).toBe(true)
   })
 
+  it('keeps the favorites filter in the URL as favorites=1', () => {
+    expect(parseFilters(new URLSearchParams('favorites=1')).favorites).toBe(true)
+    expect(parseFilters(new URLSearchParams('favorites=yes')).favorites).toBeUndefined()
+    expect(filtersQuery({ favorites: true })).toBe('?favorites=1')
+    expect(filtersQuery({ favorites: false })).toBe('')
+    expect(activeFilterCount({ favorites: true })).toBe(1)
+    expect(hasCriteria({ favorites: true })).toBe(true)
+    expect(toQueryFilters({ favorites: true }, NOW)).toEqual({ favorites: true })
+  })
+
   it('counts advanced filters but not the search text or the sort', () => {
     expect(activeFilterCount({ q: 'x', sort: 'name' })).toBe(0)
     expect(activeFilterCount({ model: 'claude', repo: 'acme', updated: 'outdated' })).toBe(3)

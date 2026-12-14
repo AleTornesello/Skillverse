@@ -51,6 +51,8 @@ export interface ItemQueryFilters {
   updatedBefore?: string
   /** Only items of repositories with at least this many GitHub stars. */
   minStars?: number
+  /** Only the signed-in user's favorites. */
+  favorites?: boolean
 }
 
 function filterParams(filters: ItemQueryFilters) {
@@ -61,6 +63,7 @@ function filterParams(filters: ItemQueryFilters) {
     updated_after: filters.updatedAfter,
     updated_before: filters.updatedBefore,
     min_stars: filters.minStars,
+    favorites: filters.favorites ? 'true' : undefined,
   }
 }
 

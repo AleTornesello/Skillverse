@@ -301,7 +301,11 @@ npx stryker run --mutate src/lib/filters.ts  # only one file
 
 The **Mutation testing** GitHub Actions workflow runs both every night and on demand (Actions >
 Mutation testing > Run workflow, choosing backend, frontend or both). It never blocks a pull request;
-the score is shown in the run summary and the surviving mutants are attached as artifacts.
+the score is shown in the run summary. The backend job uses the
+[mutmut dashboard](https://github.com/marketplace/actions/mutmut-dashboard) action: its
+`backend-mutation-report` artifact holds a browsable HTML report of every mutant, and the summary
+shows the change since the last report from `main`. The frontend's Stryker HTML report is the
+`stryker-report` artifact.
 
 Some surviving mutants are *equivalent*: they change nothing observable (for example a changed log
 message). Mark those rather than chasing 100%: in Python add `# pragma: no mutate` to the line, in

@@ -11,6 +11,7 @@ from app.core.errors import FavoritesLimitError, NotFoundError
 from app.main import create_app
 from app.models.auth import UserRead
 from app.models.catalog import ItemKind
+from app.services import favorites as favorites_module
 from app.services.catalog import CatalogService
 from app.services.favorites import FavoriteService
 from tests.fakes import FakeFavoriteRepository, FakeItemRepository, FakeSourceRepositoryRepository
@@ -315,3 +316,24 @@ def test_limit_error_maps_to_conflict(settings: Settings, world: World) -> None:
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "favorites_limit_reached"
+
+
+async def test_the_same_id_in_another_kind_is_a_different_favorite() -> None:
+    items = {kind: FakeItemRepository(kind) for kind in ItemKind}
+    for kind in (ItemKind.SKILL, ItemKind.AGENT):
+        await items[kind].upsert(item("pdf"))
+    favorites = FakeFavoriteRepository()
+    service = FavoriteService(favorites, items)  # type: ignore[arg-type]
+    item_id = next(iter(items[ItemKind.SKILL].documents))
+
+    await service.add("user-1", ItemKind.SKILL, item_id)
+    await service.add("user-1", ItemKind.AGENT, item_id)
+
+    assert [(f.kind, f.item_id) for f in favorites.favorites] == [
+        (ItemKind.SKILL, item_id),
+        (ItemKind.AGENT, item_id),
+    ]
+
+
+def test_favorites_clock_is_utc() -> None:
+    assert favorites_module._utcnow().tzinfo is UTC

@@ -175,7 +175,7 @@ async def test_latest_index_job_is_not_found_before_any_scan_finished(
     response = jobs_client.get("/api/v1/index-jobs/latest")
 
     assert response.status_code == 404
-    assert response.json()["error"]["code"] == "not_found"
+    assert response.json()["error"] == {"code": "not_found", "message": "No scan has finished yet"}
 
 
 def test_latest_index_job_needs_no_credentials(jobs_client: TestClient) -> None:

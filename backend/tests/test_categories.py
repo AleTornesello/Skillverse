@@ -6,7 +6,16 @@ import pytest
 
 from app.models.catalog import UNCATEGORIZED, CatalogItemDocument, ItemKind, ModelFamily, Tool
 from app.services.catalog import category_display_name
-from app.services.categories import CATEGORIES, CATEGORY_SLUGS, categorize, scores, tokenize
+from app.services.categories import (
+    CATEGORIES,
+    CATEGORY_SLUGS,
+    Category,
+    _weight,
+    _words,
+    categorize,
+    scores,
+    tokenize,
+)
 from app.services.category_refresh import refresh_categories
 from tests.fakes import FakeItemRepository
 
@@ -181,3 +190,32 @@ async def test_refresh_recategorizes_stored_items_by_name() -> None:
 
     by_name = {doc.name: doc.category for doc in skills.documents.values()}
     assert by_name == {"pdf": "productivity", "atlas": UNCATEGORIZED, "tdd": "testing"}
+
+
+def _category(slug: str) -> Category:
+    return next(category for category in CATEGORIES if category.slug == slug)
+
+
+@pytest.mark.parametrize(
+    ("slug", "term"),
+    [
+        ("testing", "tests"),
+        ("testing", "unit test"),
+        ("backend", "buses"),
+    ],
+)
+def test_plurals_count_like_their_singular(slug: str, term: str) -> None:
+    assert _weight(_category(slug), term) > 0
+
+
+def test_a_plural_only_matches_when_the_singular_is_a_keyword() -> None:
+    assert _weight(_category("testing"), "x") == 0
+    assert _weight(_category("testing"), "bu") == 0
+
+
+def test_keywords_are_trimmed_and_split_on_commas() -> None:
+    assert _words(" a, b ,, c ") == frozenset({"a", "b", "c"})
+
+
+def test_the_turkish_capital_dotted_i_is_folded() -> None:
+    assert tokenize("TESTİNG") == ["testing"]

@@ -2,7 +2,7 @@ import importlib.util
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pymongo.asynchronous.database import AsyncDatabase
@@ -10,11 +10,15 @@ from pymongo.asynchronous.database import AsyncDatabase
 import app.main
 from app.db.client import MongoDocument
 from app.models.catalog import ModelFamily, Tool
+from app.services import migrations as migrations_module
 from app.services.migrations import (
+    DEFAULT_LOCK_LEASE,
     Migration,
     MigrationError,
     MigrationReport,
     MigrationRunner,
+    _load,
+    apply_pending_migrations,
     discover_migrations,
 )
 from app.services.tool_folders import folder_pattern
@@ -210,3 +214,96 @@ def test_antigravity_migration_marks_its_folders() -> None:
     assert _tool_for(folders, ".agent/skills/pdf/SKILL.md") is Tool.ANTIGRAVITY
     assert _tool_for(folders, ".agents/skills/pdf/SKILL.md") is None
     assert _tool_for(folders, "my-antigravity/agents/a.md") is None
+
+
+class RecordingStore(FakeStateStore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.acquired: list[tuple[str, datetime, timedelta]] = []
+        self.released: list[str] = []
+
+    async def try_acquire_lock(self, owner: str, *, now: datetime, lease: timedelta) -> bool:
+        self.acquired.append((owner, now, lease))
+        return await super().try_acquire_lock(owner, now=now, lease=lease)
+
+    async def release_lock(self, owner: str) -> None:
+        self.released.append(owner)
+        await super().release_lock(owner)
+
+
+async def test_run_passes_the_lock_details_the_database_and_the_time() -> None:
+    seen: list[object] = []
+    store = RecordingStore()
+
+    async def migrate(db: AsyncDatabase[MongoDocument]) -> None:
+        seen.append(db)
+
+    lease = timedelta(minutes=3)
+    await MigrationRunner(
+        store, [Migration("0001_a", migrate)], lock_lease=lease, clock=lambda: NOW
+    ).run(DB)
+
+    [(owner, now, used_lease)] = store.acquired
+    assert len(owner) == 32
+    assert (now, used_lease) == (NOW, lease)
+    assert store.released == [owner]
+    assert seen == [DB]
+    assert store.applied["0001_a"] == NOW
+
+
+async def test_run_holds_the_lock_for_the_default_lease() -> None:
+    store = RecordingStore()
+
+    await MigrationRunner(store, [recording("0001_a", [])]).run(DB)
+
+    [(_, now, lease)] = store.acquired
+    assert lease == DEFAULT_LOCK_LEASE
+    assert now.tzinfo is UTC
+
+
+def test_loading_a_file_python_cannot_import_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "0001_a.txt"
+    path.write_text("")
+
+    with pytest.raises(MigrationError) as error:
+        _load(path)
+
+    assert str(error.value) == "Cannot load migration 0001_a"
+
+
+def test_a_migration_without_migrate_is_refused_by_name(tmp_path: Path) -> None:
+    (tmp_path / "0001_a.py").write_text("x = 1\n")
+
+    with pytest.raises(MigrationError) as error:
+        discover_migrations(tmp_path)
+
+    assert str(error.value) == "Migration 0001_a does not define `async def migrate(db)`"
+
+
+class FakeMigrationStateRepository(FakeStateStore):
+    created_with: object = None
+
+    def __init__(self, db: object) -> None:
+        super().__init__()
+        FakeMigrationStateRepository.created_with = db
+
+
+async def test_apply_pending_migrations_runs_the_files_of_a_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "0001_mark.py").write_text("async def migrate(db):\n    db.marks.append('0001')\n")
+    monkeypatch.setattr(migrations_module, "MigrationStateRepository", FakeMigrationStateRepository)
+
+    class Database:
+        marks: ClassVar[list[str]] = []
+
+    db: Any = Database()
+    report = await apply_pending_migrations(db, tmp_path)
+
+    assert report.applied == ["0001_mark"]
+    assert Database.marks == ["0001"]
+    assert FakeMigrationStateRepository.created_with is db
+
+
+def test_migration_clock_is_utc() -> None:
+    assert migrations_module._utcnow().tzinfo is UTC

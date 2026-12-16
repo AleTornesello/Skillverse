@@ -55,9 +55,10 @@ def growth(added: dict[ItemKind | None, dict[datetime, int]], now: datetime) -> 
         return []
     last = week_start(now)
     first = max(min(weeks), last - MAX_GROWTH_WEEKS * _WEEK)
-    totals: dict[ItemKind | None, int] = dict.fromkeys(added, 0)
-    for key, counts in added.items():
-        totals[key] = sum(count for week, count in counts.items() if week < first)
+    totals: dict[ItemKind | None, int] = {
+        key: sum(count for week, count in counts.items() if week < first)
+        for key, counts in added.items()
+    }
     points: list[GrowthPoint] = []
     week = first
     while week <= last:
@@ -105,7 +106,11 @@ class StatsService:
             tools.update(_known(Tool, stats.tools))
             for engine, count in stats.engines.items():
                 engines[(engine or _DEFAULT_ENGINE).lower()] += count
-            activity = [a + b for a, b in zip(activity, stats.updated_since, strict=True)]
+            # Both lists have one entry per window, so `strict` can never change the result.
+            activity = [
+                a + b
+                for a, b in zip(activity, stats.updated_since, strict=True)  # pragma: no mutate
+            ]
         categories.pop(UNCATEGORIZED, None)
 
         return PlatformStatsRead(

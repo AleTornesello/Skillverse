@@ -15,8 +15,10 @@ from app.models.catalog import (
     Tool,
     WorkflowDetails,
 )
+from app.models.favorites import FavoriteDocument
+from app.repositories.items import ItemFilter, ItemSort
 from app.services.catalog import CatalogService, category_display_name
-from tests.fakes import FakeItemRepository, FakeSourceRepositoryRepository
+from tests.fakes import FakeFavoriteRepository, FakeItemRepository, FakeSourceRepositoryRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -474,3 +476,48 @@ async def test_items_list_their_variants_and_match_any_variant_family(
     [listed] = body["items"]
     assert listed["model_families"] == ["claude", "gpt"]
     assert [v["tool"] for v in listed["variants"]] == ["claude-code", "codex"]
+
+
+async def test_favorites_scope_needs_a_favorite_repository() -> None:
+    service = CatalogService(
+        items={kind: FakeItemRepository(kind) for kind in ItemKind},  # type: ignore[arg-type]
+        repositories=FakeSourceRepositoryRepository(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(RuntimeError) as error:
+        await service.list_items(
+            ItemKind.SKILL, ItemFilter(), sort=ItemSort.NAME, page=1, page_size=10, favorites_of="u"
+        )
+
+    assert str(error.value) == "CatalogService needs a FavoriteRepository to filter favorites"
+
+
+async def test_favorites_scope_applies_to_the_kind_being_listed() -> None:
+    items = {kind: FakeItemRepository(kind) for kind in ItemKind}
+    for kind in (ItemKind.SKILL, ItemKind.AGENT):
+        await items[kind].upsert(item("pdf"))
+        await items[kind].upsert(item("csv", category="data"))
+    favorites = FakeFavoriteRepository()
+    skill_id = next(i for i, d in items[ItemKind.SKILL].documents.items() if d.name == "pdf")
+    await favorites.add(
+        FavoriteDocument(user_id="u", kind=ItemKind.SKILL, item_id=skill_id, created_at=NOW)
+    )
+    service = CatalogService(
+        items=items,  # type: ignore[arg-type]
+        repositories=FakeSourceRepositoryRepository(),  # type: ignore[arg-type]
+        favorites=favorites,  # type: ignore[arg-type]
+    )
+
+    skills = await service.list_items(
+        ItemKind.SKILL, ItemFilter(), sort=ItemSort.NAME, page=1, page_size=10, favorites_of="u"
+    )
+    agents = await service.list_items(
+        ItemKind.AGENT, ItemFilter(), sort=ItemSort.NAME, page=1, page_size=10, favorites_of="u"
+    )
+    categories = await service.list_categories(
+        ItemKind.SKILL, ItemFilter(), page=1, page_size=10, favorites_of="u"
+    )
+
+    assert [i.name for i in skills.items] == ["pdf"]
+    assert agents.items == []
+    assert [c.slug for c in categories.items] == ["qa"]

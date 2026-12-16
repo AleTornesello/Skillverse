@@ -1,3 +1,6 @@
+import os
+import time
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
@@ -17,7 +20,16 @@ from app.models.catalog import (
     Tool,
     WorkflowDetails,
 )
-from app.services.stats import MAX_GROWTH_WEEKS, TOP_CATEGORIES, StatsService, growth, week_start
+from app.services.stats import (
+    MAX_GROWTH_WEEKS,
+    TOP_CATEGORIES,
+    TOP_LANGUAGES,
+    TOP_REPOSITORIES,
+    StatsService,
+    _ranked,
+    growth,
+    week_start,
+)
 from tests.fakes import FakeItemRepository, FakeSourceRepositoryRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -328,3 +340,65 @@ def test_growth_folds_very_old_weeks_into_the_first_one() -> None:
 
 def test_growth_of_an_empty_catalog() -> None:
     assert growth({ItemKind.AGENT: {}, None: {}}, NOW) == []
+
+
+def test_ranking_breaks_ties_by_key() -> None:
+    counts = Counter({"b": 2, "c": 5, "a": 2})
+
+    assert _ranked(counts) == [("c", 5), ("a", 2), ("b", 2)]
+
+
+def test_week_start_ignores_the_local_time_zone() -> None:
+    previous = os.environ.get("TZ")
+    os.environ["TZ"] = "Pacific/Auckland"
+    time.tzset()
+    try:
+        # Sunday evening in UTC is already Monday in Auckland.
+        start = week_start(datetime(2026, 12, 6, 20, tzinfo=UTC))
+    finally:
+        if previous is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = previous
+        time.tzset()
+
+    assert start == datetime(2026, 11, 30, tzinfo=UTC)
+
+
+def test_growth_counts_nothing_for_kinds_without_data() -> None:
+    week = week_start(NOW)
+
+    [point] = growth({ItemKind.SKILL: {week: 2}}, NOW)
+
+    assert (point.skills, point.agents, point.workflows, point.repositories) == (2, 0, 0, 0)
+
+
+async def test_service_limits_languages_and_repositories_to_ten() -> None:
+    items, repositories = await build_data(NOW)
+    for index in range(12):
+        await repositories.upsert(
+            repository(f"acme/repo-{index:02d}", stars=index, language=f"lang-{index:02d}")
+        )
+    service = StatsService(items=items, repositories=repositories)  # type: ignore[arg-type]
+
+    stats = await service.get_stats(NOW)
+
+    assert len(stats.languages) == TOP_LANGUAGES
+    assert len(stats.most_starred_repositories) == TOP_REPOSITORIES
+
+
+async def test_service_reports_each_activity_window() -> None:
+    items, repositories = await build_data(NOW)
+    service = StatsService(items=items, repositories=repositories)  # type: ignore[arg-type]
+    before = (await service.get_stats(NOW)).activity
+    for position, days in enumerate([1, 10, 10, 60, 60, 60, 200, 200, 200, 200]):
+        await items[ItemKind.SKILL].upsert(
+            item(f"extra-{position}", activity=NOW - timedelta(days=days))
+        )
+
+    after = (await service.get_stats(NOW)).activity
+
+    assert after.last_7_days - before.last_7_days == 1
+    assert after.last_30_days - before.last_30_days == 3
+    assert after.last_90_days - before.last_90_days == 6
+    assert after.last_365_days - before.last_365_days == 10

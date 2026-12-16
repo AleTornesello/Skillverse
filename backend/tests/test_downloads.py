@@ -13,9 +13,16 @@ from app.core.config import Settings
 from app.core.errors import DownloadTooLargeError, NotFoundError, SourceUnavailableError
 from app.integrations.github.client import GitHubClient
 from app.main import create_app
-from app.models.catalog import CatalogItemDocument, ItemKind, ModelFamily, Tool
+from app.models.catalog import CatalogItemDocument, CatalogItemRead, ItemKind, ModelFamily, Tool
 from app.services.catalog import CatalogService
-from app.services.downloads import DownloadLimits, DownloadService
+from app.services.downloads import (
+    DownloadLimits,
+    DownloadService,
+    _relative_path,
+    _safe_filename,
+    _slug,
+    skill_folder_name,
+)
 from tests.fakes import FakeItemRepository, FakeSourceRepositoryRepository
 
 BASE = "https://api.github.test"
@@ -292,3 +299,200 @@ def test_download_endpoint_is_in_the_openapi_schema(api: TestClient) -> None:
     assert "/api/v1/agents/{item_id}/download" in paths
     workflow = paths["/api/v1/workflows/{item_id}/download"]["get"]
     assert "gh aw compile" in workflow["responses"]["200"]["description"]
+
+
+# --- Naming and paths -------------------------------------------------------------------------
+
+
+async def read_item(
+    items: dict[ItemKind, FakeItemRepository], skill: CatalogItemDocument
+) -> CatalogItemRead:
+    await items[ItemKind.SKILL].upsert(skill)
+    item = await items[ItemKind.SKILL].get(FIRST_ID)
+    assert item is not None
+    return item
+
+
+@pytest.mark.parametrize(
+    ("path", "name", "frontmatter_name", "expected"),
+    [
+        pytest.param("skills/folder/SKILL.md", "Name", "pdf-tools", "pdf-tools", id="declared"),
+        pytest.param("skills/folder/SKILL.md", "Name", "a" * 64, "a" * 64, id="declared, longest"),
+        pytest.param("skills/folder/SKILL.md", "Name", "a" * 65, "folder", id="declared, too long"),
+        pytest.param("skills/My Folder/SKILL.md", "Name", None, "my-folder", id="no name"),
+        pytest.param("SKILL.md", "PDF Tools", None, "pdf-tools", id="root, item name"),
+        pytest.param("_/SKILL.md", "PDF Tools", None, "pdf-tools", id="folder without letters"),
+        pytest.param("SKILL.md", "!!!", None, "skill", id="nothing usable"),
+    ],
+)
+async def test_skill_folder_name(
+    items: dict[ItemKind, FakeItemRepository],
+    path: str,
+    name: str,
+    frontmatter_name: str | None,
+    expected: str,
+) -> None:
+    item = await read_item(items, document(path, name=name, frontmatter_name=frontmatter_name))
+
+    assert skill_folder_name(item) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("--My  Skill--", "my-skill"),
+        ("-" + "a" * 64, "a" * 64),
+        ("a" * 63 + "-b", "a" * 63),
+    ],
+)
+def test_slug(value: str, expected: str) -> None:
+    assert _slug(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("a b.md", "a-b.md"),
+        ("@notes.md@", "notes.md"),
+        ("Xa.mdX", "Xa.mdX"),
+        ("...", "fallback.md"),
+    ],
+)
+def test_safe_filename(name: str, expected: str) -> None:
+    assert _safe_filename(name, "fallback.md") == expected
+
+
+@pytest.mark.parametrize(
+    ("entry", "folder", "expected"),
+    [
+        ("a/b.md", "", "a/b.md"),
+        ("a/.env", "", None),
+        ("skill/a/b.md", "skill", "a/b.md"),
+        ("skills/b.md", "skill", None),
+        ("skill//b.md", "skill", None),
+    ],
+)
+def test_relative_path(entry: str, folder: str, expected: str | None) -> None:
+    assert _relative_path(entry, folder) == expected
+
+
+# --- Archive contents and limits --------------------------------------------------------------
+
+
+@respx.mock
+async def test_skill_at_the_repository_root_zips_the_repository(
+    items: dict[ItemKind, FakeItemRepository], service: DownloadService
+) -> None:
+    await items[ItemKind.SKILL].upsert(document("SKILL.md", name="x", frontmatter_name="root"))
+    mock_tree(
+        {"path": "scripts", "type": "tree", "mode": "040000"},
+        blob("SKILL.md"),
+        blob("scripts/a.py"),
+    )
+    mock_file("SKILL.md", b"skill")
+    mock_file("scripts/a.py", b"code")
+
+    download = await service.download(ItemKind.SKILL, FIRST_ID)
+
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        assert archive.namelist() == ["root/SKILL.md", "root/scripts/a.py"]
+        assert {info.compress_type for info in archive.infolist()} == {zipfile.ZIP_DEFLATED}
+
+
+@respx.mock
+async def test_skill_definition_missing_from_a_truncated_tree_is_still_included(
+    items: dict[ItemKind, FakeItemRepository], service: DownloadService
+) -> None:
+    await items[ItemKind.SKILL].upsert(document(SKILL_PATH, name="pdf-tools"))
+    mock_tree(blob(".claude/skills/pdf-tools/a.txt"))
+    mock_file(SKILL_PATH, b"skill")
+    mock_file(".claude/skills/pdf-tools/a.txt", b"text")
+
+    download = await service.download(ItemKind.SKILL, FIRST_ID)
+
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        assert archive.namelist() == ["pdf-tools/SKILL.md", "pdf-tools/a.txt"]
+
+
+@respx.mock
+async def test_skill_definition_is_archived_once(
+    items: dict[ItemKind, FakeItemRepository], service: DownloadService
+) -> None:
+    await items[ItemKind.SKILL].upsert(document(SKILL_PATH, name="pdf-tools"))
+    mock_tree(blob(SKILL_PATH))
+    mock_file(SKILL_PATH, b"skill")
+
+    download = await service.download(ItemKind.SKILL, FIRST_ID)
+
+    with zipfile.ZipFile(io.BytesIO(download.content)) as archive:
+        assert archive.namelist() == ["pdf-tools/SKILL.md"]
+
+
+@respx.mock
+async def test_skill_at_the_limits_is_served(
+    items: dict[ItemKind, FakeItemRepository], github: GitHubClient
+) -> None:
+    await items[ItemKind.SKILL].upsert(document(SKILL_PATH, name="pdf-tools"))
+    mock_tree(
+        blob(SKILL_PATH, size=10),
+        {**blob(".claude/skills/pdf-tools/a.txt"), "size": None},
+    )
+    mock_file(SKILL_PATH, b"0123456789")
+    mock_file(".claude/skills/pdf-tools/a.txt", b"")
+    service = make_service(items, github, max_files=2, max_bytes=10)
+
+    download = await service.download(ItemKind.SKILL, FIRST_ID)
+
+    assert len(zip_entries(download.content)) == 2
+
+
+@respx.mock
+async def test_too_large_download_says_both_sizes(
+    items: dict[ItemKind, FakeItemRepository], github: GitHubClient
+) -> None:
+    await items[ItemKind.AGENT].upsert(document(AGENT_PATH, name="reviewer"))
+    mock_file(AGENT_PATH, b"x" * 2048)
+    service = make_service(items, github, max_bytes=1024)
+
+    with pytest.raises(DownloadTooLargeError) as error:
+        await service.download(ItemKind.AGENT, FIRST_ID)
+
+    assert error.value.message == (
+        "This download would be 2 KB; downloads are limited to 1 KB. Get it from GitHub instead."
+    )
+
+
+@respx.mock
+async def test_single_file_of_another_type_is_plain_text_with_a_safe_name(
+    items: dict[ItemKind, FakeItemRepository], service: DownloadService
+) -> None:
+    path = ".claude/agents/..."
+    await items[ItemKind.AGENT].upsert(document(path, name="reviewer"))
+    mock_file(path, b"text")
+
+    download = await service.download(ItemKind.AGENT, FIRST_ID)
+
+    assert download.filename == "agent.md"
+    assert download.media_type == "text/plain"
+
+
+@respx.mock
+async def test_github_errors_explain_what_happened(
+    items: dict[ItemKind, FakeItemRepository], service: DownloadService
+) -> None:
+    await items[ItemKind.AGENT].upsert(document(AGENT_PATH, name="reviewer"))
+    route = respx.get(f"{BASE}/repos/{REPO}/contents/{AGENT_PATH}")
+
+    route.mock(return_value=httpx.Response(404))
+    with pytest.raises(NotFoundError) as missing:
+        await service.download(ItemKind.AGENT, FIRST_ID)
+    route.mock(return_value=httpx.Response(429, headers={"Retry-After": "30"}))
+    with pytest.raises(SourceUnavailableError) as unavailable:
+        await service.download(ItemKind.AGENT, FIRST_ID)
+
+    assert missing.value.message == (
+        "The files of 'reviewer' are no longer on GitHub at the indexed commit"
+    )
+    assert unavailable.value.message == (
+        "GitHub could not serve the files right now; try again in a few minutes"
+    )

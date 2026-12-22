@@ -127,6 +127,16 @@ def test_add_list_and_remove_favorites(api: TestClient, world: World) -> None:
     assert api.get("/api/v1/favorites/ids").json() == {"items": [{"kind": "skill", "item_id": pdf}]}
 
 
+@pytest.mark.parametrize("path", ["/favorites", "/favorites/ids", "/agents?favorites=true"])
+def test_favorites_need_the_permission(api: TestClient, world: World, path: str) -> None:
+    world.user = USER.model_copy(update={"permissions": []})
+
+    response = api.get(f"/api/v1{path}")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+
+
 def test_adding_twice_keeps_one_favorite(api: TestClient, world: World) -> None:
     pdf = world.id_of(ItemKind.SKILL, "pdf")
 

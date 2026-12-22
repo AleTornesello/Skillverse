@@ -9,6 +9,7 @@ from app.core.errors import (
     ConflictError,
     DomainError,
     DownloadTooLargeError,
+    ForbiddenError,
     NotFoundError,
     ScanFailedError,
     ScanNotConfiguredError,
@@ -20,6 +21,7 @@ from app.models.errors import ErrorDetail, ErrorResponse
 _DOMAIN_STATUS: dict[type[DomainError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
     UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
+    ForbiddenError: status.HTTP_403_FORBIDDEN,
     ConflictError: status.HTTP_409_CONFLICT,
     ScanFailedError: status.HTTP_502_BAD_GATEWAY,
     ScanNotConfiguredError: status.HTTP_503_SERVICE_UNAVAILABLE,

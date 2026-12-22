@@ -8,7 +8,7 @@ app never handles the token.
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from app.api.dependencies import (
@@ -17,9 +17,11 @@ from app.api.dependencies import (
     RequiredUserDep,
     SettingsDep,
     SiteUrlDep,
+    require_permission,
 )
 from app.core.config import Settings
 from app.core.errors import NotFoundError, OAuthError
+from app.core.permissions import Permission
 from app.models.auth import AuthProvidersRead, LoginRequest, UserCreate, UserRead
 from app.models.errors import ErrorResponse
 from app.services.auth import OAUTH_STATE_TTL_SECONDS, SignedIn
@@ -125,7 +127,11 @@ async def me(user: RequiredUserDep, response: Response) -> UserRead:
     summary="Delete the signed-in user's account",
     description="Erases the account and ends all of its sessions. Cannot be undone.",
     operation_id="delete_current_user",
-    responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse}},
+    dependencies=[Depends(require_permission(Permission.ACCOUNT_DELETE))],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+    },
 )
 async def delete_me(
     user: RequiredUserDep, service: AuthServiceDep, settings: SettingsDep

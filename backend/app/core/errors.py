@@ -31,6 +31,12 @@ class UnauthorizedError(DomainError):
     code = "unauthorized"
 
 
+class ForbiddenError(DomainError):
+    """The user is signed in, but their role does not allow the action."""
+
+    code = "forbidden"
+
+
 class DownloadTooLargeError(DomainError):
     """The item's files exceed the download limits (file count or total size)."""
 

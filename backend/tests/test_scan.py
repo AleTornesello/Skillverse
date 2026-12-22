@@ -123,7 +123,22 @@ async def test_scan_runs_the_indexer_with_the_settings(configured: Settings, for
         time_budget_seconds=30.0,
         search_page_size=50,
         search_start_page=None,
+        search_queries=None,
     )
+
+
+async def test_scan_searches_the_selected_queries(configured: Settings) -> None:
+    settings = configured.model_copy(update={"github_scan_queries": ["q0", "q1", "q2"]})
+
+    await scan.run_scan(
+        DB, settings, force=False, search=scan.SearchRange(queries=frozenset({2, 0}))
+    )
+
+    assert FakeIndexer.created is not None
+    options = FakeIndexer.created.kwargs["options"]
+    assert options.search_queries == ["q0", "q2"]
+    # Every query still decides which files are indexed.
+    assert options.queries == ["q0", "q1", "q2"]
 
 
 async def test_scan_search_range_overrides_the_settings(configured: Settings) -> None:

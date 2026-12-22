@@ -22,12 +22,14 @@ from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, IndexerOptions, Index
 
 @dataclass(frozen=True)
 class SearchRange:
-    """Search results one scan reads per query. `None` keeps the configured behaviour."""
+    """Search results one scan reads. `None` keeps the configured behaviour."""
 
     # `None` continues where the previous scan stopped.
     start_page: int | None = None
     pages: int | None = None
     page_size: int | None = None
+    # Indexes in `GITHUB_SCAN_QUERIES` of the queries to search.
+    queries: frozenset[int] | None = None
 
 
 async def run_scan(
@@ -59,6 +61,13 @@ async def run_scan(
                 time_budget_seconds=settings.github_scan_time_budget_seconds,
                 search_page_size=search.page_size or DEFAULT_SEARCH_PAGE_SIZE,
                 search_start_page=search.start_page,
+                search_queries=None
+                if search.queries is None
+                else [
+                    query
+                    for index, query in enumerate(settings.github_scan_queries)
+                    if index in search.queries
+                ],
             ),
         )
         return await indexer.run(force=force)

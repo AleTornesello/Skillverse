@@ -56,6 +56,9 @@ class IndexerOptions:
     search_page_size: int = DEFAULT_SEARCH_PAGE_SIZE
     # Page every query starts at. `None` continues where the previous scan stopped.
     search_start_page: int | None = None
+    # The `queries` this scan searches; `None` means all. The others still decide which files are
+    # indexed and kept, so leaving one out never removes its items.
+    search_queries: list[str] | None = None
 
 
 class _TimeBudgetExhaustedError(Exception):
@@ -101,6 +104,9 @@ class IndexerService:
         self._jobs = jobs
         self._options = options
         self._clock = clock
+        self._search_queries = (
+            options.queries if options.search_queries is None else options.search_queries
+        )
         # Only files matching the queries' path qualifiers are indexed, not the whole repository.
         self._matcher = QueryMatcher(options.queries)
 
@@ -112,7 +118,7 @@ class IndexerService:
         job_id = await self._jobs.create(
             IndexJobDocument(
                 status=IndexJobStatus.RUNNING,
-                queries=self._options.queries,
+                queries=self._search_queries,
                 stats=stats,
                 started_at=started_at,
                 created_at=started_at,
@@ -124,8 +130,8 @@ class IndexerService:
             # Set before anything can stop the scan, so the next one still starts there.
             offset = (self._options.search_start_page - 1) * self._options.search_page_size
             progress.positions = [
-                SearchPosition(query=query, offset=offset) for query in self._options.queries
-            ]
+                entry for entry in progress.positions if entry.query not in self._search_queries
+            ] + [SearchPosition(query=query, offset=offset) for query in self._search_queries]
         status = IndexJobStatus.SUCCEEDED
         error: str | None = None
         try:
@@ -262,10 +268,11 @@ class IndexerService:
         return (self._clock() - started_at).total_seconds() >= budget
 
     async def discover_repositories(self, offsets: dict[str, int] | None = None) -> list[str]:
-        """Public repositories matching any configured code search query, in discovery order.
+        """Public repositories matching any of the scan's code search queries, in discovery order.
 
         Each query is read from its result number in `offsets` (the first, if absent), which is
-        updated to where the next scan should continue once every query has been searched.
+        updated to where the next scan should continue once every query has been searched. Queries
+        this scan does not search keep their place.
 
         The repository cap is shared between the queries: each one may fill an equal part of
         what is left, so a query with many results (e.g. `filename:SKILL.md`) cannot crowd out
@@ -273,8 +280,8 @@ class IndexerService:
         """
         previous = offsets or {}
         found: dict[str, None] = {}
-        queries = self._options.queries
-        continue_at = {query: previous.get(query, 0) for query in queries}
+        queries = self._search_queries
+        continue_at = {query: previous.get(query, 0) for query in self._options.queries}
         for position, query in enumerate(queries):
             remaining = self._options.max_repositories - len(found)
             if remaining <= 0:

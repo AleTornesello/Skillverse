@@ -63,6 +63,8 @@ def test_run_index_job_runs_a_scan(cron_client: TestClient, scan: ScanSpy) -> No
         ("?pages=10", SearchRange(pages=10)),
         ("?start_page=20", SearchRange(start_page=20)),
         ("?start_page=10&pages=1&page_size=100", SearchRange(10, 1, 100)),
+        ("?queries=0", SearchRange(queries=frozenset({0}))),
+        ("?queries=2&queries=0&queries=2", SearchRange(queries=frozenset({0, 2}))),
     ],
 )
 def test_run_index_job_takes_a_search_range(
@@ -86,6 +88,12 @@ def test_run_index_job_takes_a_search_range(
         # Past the 1,000 results GitHub returns.
         "start_page=21",
         "start_page=11&page_size=100",
+        # The test settings have the three default queries.
+        "queries=3",
+        "queries=-1",
+        "queries=0&queries=3",
+        "queries=skills",
+        "queries=",
     ],
 )
 def test_run_index_job_rejects_bad_search_ranges(

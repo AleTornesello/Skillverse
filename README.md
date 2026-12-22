@@ -71,6 +71,11 @@ continue from there), `pages` per query (1 to 10) and `page_size` (1 to 100, def
 allows ten searches a minute, so many pages leave less of the time budget for indexing; what is
 left waits for the next scan. `GITHUB_MAX_REPOSITORIES_PER_SCAN` still applies.
 
+`queries` limits the scan to some of the queries, by their index (from 0) in `GITHUB_SCAN_QUERIES`.
+Repeat it to pick several: `?queries=0&queries=2`. With the default queries, 0 is
+`path:.claude/agents`, 1 is `filename:SKILL.md` and 2 is `path:.github/workflows extension:md`. The
+other queries keep their items and their position.
+
 Only files that match at least one query are indexed: each file path is checked against the
 `path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
 anchored at the root). With `GITHUB_SCAN_QUERIES=path:.claude/agents`, for example, only agents

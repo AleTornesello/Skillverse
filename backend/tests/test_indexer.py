@@ -915,7 +915,6 @@ async def test_backfill_counts_each_item_it_dates(world: World) -> None:
         skills.documents[item_id] = skill.model_copy(
             update={"last_commit_at": None, "last_activity_at": None}
         )
-    route.calls.reset()
 
     filled = await world.indexer().backfill_activity("acme/tools", "sha1")
 
@@ -1126,3 +1125,44 @@ async def test_start_page_is_kept_when_the_scan_stops_before_searching(world: Wo
     await world.indexer(queries=["q"], search_start_page=3, time_budget_seconds=0).run()
 
     assert [entry.offset for entry in world.jobs.jobs["1"].progress.positions] == [100]
+
+
+@respx.mock
+@pytest.mark.parametrize(("start_page", "offsets"), [(None, [50, 100, 50]), (4, [50, 200, 50])])
+async def test_scan_of_some_queries_leaves_the_position_of_the_others(
+    world: World, start_page: int | None, offsets: list[int]
+) -> None:
+    route = respx.get(f"{BASE}/search/code").mock(
+        side_effect=lambda request: _one_result(request, total=10_000)
+    )
+    mock_missing_repositories()
+    queries = ["q0", "q1", "q2"]
+    await world.indexer(queries=queries, search_max_pages=1).run()
+
+    await world.indexer(
+        queries=queries, search_queries=["q1"], search_max_pages=1, search_start_page=start_page
+    ).run()
+
+    assert searched_pages(route)[len(queries) :] == [("q1", start_page or 2)]
+    job = world.jobs.jobs["2"]
+    assert job.queries == ["q1"]
+    positions = {entry.query: entry.offset for entry in job.progress.positions}
+    assert positions == dict(zip(queries, offsets, strict=True))
+
+
+@respx.mock
+async def test_scan_of_some_queries_keeps_the_items_of_the_others(world: World) -> None:
+    queries = ["path:.claude/agents", "filename:SKILL.md"]
+    mock_search(("acme/tools", False))
+    files = {".claude/agents/bug.md": AGENT, "skills/pdf/SKILL.md": SKILL}
+    mock_repository("acme/tools", "sha1", files)
+    await world.indexer(queries=queries).run()
+
+    status = await world.indexer(queries=queries, search_queries=["filename:SKILL.md"]).run()
+
+    assert status is IndexJobStatus.SUCCEEDED
+    job = world.jobs.jobs["2"]
+    # Not seen as a change of queries, which would index the repository again.
+    assert (job.stats.repositories_unchanged, job.stats.items_removed) == (1, 0)
+    assert len(world.items[ItemKind.AGENT].documents) == 1
+    assert len(world.items[ItemKind.SKILL].documents) == 1

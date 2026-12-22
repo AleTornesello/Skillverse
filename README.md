@@ -149,6 +149,17 @@ user-only actions that will come later.
   `dependencies=[Depends(require_user)]` to a router); anonymous calls get 401 `unauthorized`.
   `CurrentUserDep` gives the user or `None` where sign-in only changes the answer. In the web app,
   wrap a route's element in `<RequireAuth>` to send anonymous visitors to `/login`.
+- **Roles**: every account is a `user`; an operator can make it an `admin`, which today allows the
+  same actions and is the base for admin-only ones. The role and its permissions are in
+  `GET /api/v1/auth/me`. To change a role (it applies at once, no new sign-in needed), run this
+  against the site's database:
+
+  ```bash
+  cd backend && uv run python -m app.set_role <username> admin   # or `user` to undo
+  ```
+- **Permissions**: `backend/app/core/permissions.py` lists the permissions and which role has them.
+  Guard an endpoint with `dependencies=[Depends(require_permission(Permission.X))]`; users without
+  the permission get 403 `forbidden`. Add a permission there first (admins get every permission).
 - **Adding a provider** (e.g. GitHub, Facebook): subclass `OAuthProvider` in
   `backend/app/integrations/oauth/`, add its client id and secret to `Settings` and
   `.env.example`, and register it in `registry.py`. The web app shows a button for every provider

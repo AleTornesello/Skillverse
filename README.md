@@ -129,6 +129,7 @@ For now the trigger is a cron job, for example every two hours:
 | `DELETE /api/v1/auth/me` | Deletes the signed-in user's account and ends all of its sessions |
 | `GET /api/v1/auth/providers` | Configured social sign-in providers (Google) |
 | `GET /api/v1/auth/oauth/{provider}/authorize?next=/path` | Starts a social sign-in (the browser navigates here) |
+| `GET /api/v1/index-jobs` | Every scan with its status, counts and error, newest first (admins only) |
 | `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, weekly catalog growth, most starred and largest repositories (cached for 5 minutes) |
 
 ## Accounts and sign-in
@@ -149,8 +150,8 @@ user-only actions that will come later.
   `dependencies=[Depends(require_user)]` to a router); anonymous calls get 401 `unauthorized`.
   `CurrentUserDep` gives the user or `None` where sign-in only changes the answer. In the web app,
   wrap a route's element in `<RequireAuth>` to send anonymous visitors to `/login`.
-- **Roles**: every account is a `user`; an operator can make it an `admin`, which today allows the
-  same actions and is the base for admin-only ones. The role and its permissions are in
+- **Roles**: every account is a `user`; an operator can make it an `admin`, who also sees every
+  index job at `/admin/index-jobs` (linked in the account menu). The role and its permissions are in
   `GET /api/v1/auth/me`. To change a role (it applies at once, no new sign-in needed), run this
   against the site's database:
 

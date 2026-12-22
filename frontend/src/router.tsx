@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { RequireAuth } from './features/auth/RequireAuth'
 import { AccountPage } from './pages/AccountPage'
+import { IndexJobsPage } from './pages/IndexJobsPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { TermsPage } from './pages/TermsPage'
 import { CategoriesPage } from './pages/CategoriesPage'
@@ -28,6 +29,14 @@ export const routes = [
         element: (
           <RequireAuth>
             <AccountPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/admin/index-jobs',
+        element: (
+          <RequireAuth permission="index-jobs:read">
+            <IndexJobsPage />
           </RequireAuth>
         ),
       },

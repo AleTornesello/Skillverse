@@ -5,6 +5,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.core.permissions import Permission, Role
+
 USERNAME_PATTERN = r"^[A-Za-z0-9_-]{3,32}$"
 
 Username = Annotated[str, StringConstraints(strip_whitespace=True, pattern=USERNAME_PATTERN)]
@@ -33,6 +35,7 @@ class UserDocument(BaseModel):
     display_name: str | None = None
     avatar_url: str | None = None
     identities: list[OAuthIdentity] = Field(default_factory=list)
+    role: Role = Role.USER
     last_login_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
@@ -62,6 +65,9 @@ class UserRead(BaseModel):
     has_password: bool
     # Names of the OAuth providers linked to the account (e.g. `["google"]`).
     providers: list[str]
+    role: Role
+    # What the role allows, so the web app does not repeat the mapping.
+    permissions: list[Permission]
     created_at: datetime
 
 

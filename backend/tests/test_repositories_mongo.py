@@ -13,6 +13,7 @@ from pymongo.errors import PyMongoError
 
 from app.core.config import Settings
 from app.core.errors import ConflictError, UsernameTakenError
+from app.core.permissions import Role
 from app.db.client import MongoDocument
 from app.db.indexes import ensure_indexes
 from app.models.auth import OAuthIdentity, SessionDocument, UserDocument
@@ -399,6 +400,37 @@ async def test_last_finished_index_job_skips_failed_and_running(
     assert last.finished_at == NOW + timedelta(hours=2, minutes=5)
 
 
+async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocument]) -> None:
+    jobs = IndexJobRepository(db)
+    assert await jobs.list_newest(skip=0, limit=10) == ([], 0)
+    ids = [
+        await jobs.create(
+            IndexJobDocument(
+                status=IndexJobStatus.RUNNING,
+                queries=["filename:SKILL.md"],
+                stats=IndexJobStats(repositories_found=hours),
+                progress=ScanProgress(pending_repositories=["acme/tools"] * hours),
+                started_at=NOW + timedelta(hours=hours),
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        for hours in range(3)
+    ]
+    # Stored before scans kept their progress.
+    await db["index_jobs"].update_many({"stats.repositories_found": 1}, {"$unset": {"progress": 1}})
+
+    listed, total = await jobs.list_newest(skip=0, limit=2)
+
+    assert total == 3
+    assert [j.id for j in listed] == [ids[2], ids[1]]
+    assert [j.repositories_pending for j in listed] == [2, 0]
+    assert listed[0].stats.repositories_found == 2
+    assert listed[0].started_at == NOW + timedelta(hours=2)
+    assert listed[0].finished_at is None
+    assert [j.id for j in (await jobs.list_newest(skip=2, limit=2))[0]] == [ids[0]]
+
+
 async def test_last_scan_progress_round_trips(db: AsyncDatabase[MongoDocument]) -> None:
     jobs = IndexJobRepository(db)
     assert await jobs.find_last_progress() == ScanProgress()
@@ -604,6 +636,36 @@ async def test_record_login_updates_profile(db: AsyncDatabase[MongoDocument]) ->
     assert updated.last_login_at == later
     assert updated.avatar_url == "https://img.example/a"
     assert updated.display_name is None
+
+
+async def test_set_role(db: AsyncDatabase[MongoDocument]) -> None:
+    users = UserRepository(db)
+    ada = await users.create(user_doc("Ada"))
+    later = NOW + timedelta(days=1)
+
+    updated = await users.set_role("ADA", Role.ADMIN, at=later)
+
+    assert ada.role is Role.USER
+    assert updated is not None and updated.role is Role.ADMIN
+    assert updated.updated_at == later
+    assert await users.get(ada.id) == updated
+    assert await users.set_role("nobody", Role.ADMIN, at=later) is None
+
+
+async def test_user_roles_migration(db: AsyncDatabase[MongoDocument]) -> None:
+    """Accounts created before roles existed become normal users; admins stay admins."""
+    migration = _load_migration("0009_add_user_roles")
+    users = UserRepository(db)
+    await users.create(user_doc("ada"))
+    await users.set_role("ada", Role.ADMIN, at=NOW)
+    old = user_doc("bob").model_dump(exclude={"role"})
+    await db["users"].insert_one(old)
+
+    await migration.migrate(db)
+    await migration.migrate(db)  # idempotent
+
+    roles = {doc["username"]: doc["role"] async for doc in db["users"].find()}
+    assert roles == {"ada": "admin", "bob": "user"}
 
 
 async def test_sessions_are_found_until_they_expire(db: AsyncDatabase[MongoDocument]) -> None:

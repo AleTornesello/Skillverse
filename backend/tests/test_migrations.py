@@ -150,6 +150,7 @@ def test_repository_migrations_are_discoverable() -> None:
 
     assert "0001_group_identical_items" in names
     assert "0007_copy_repository_stars_to_items" in names
+    assert "0009_add_user_roles" in names
 
 
 async def test_startup_keeps_serving_when_a_migration_fails(

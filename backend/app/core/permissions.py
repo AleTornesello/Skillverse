@@ -1,0 +1,28 @@
+"""What each role may do. Endpoints check permissions, never roles (see `require_permission`)."""
+
+from enum import StrEnum
+
+
+class Role(StrEnum):
+    USER = "user"
+    ADMIN = "admin"
+
+
+class Permission(StrEnum):
+    """An action that needs an account, named `<resource>:<action>`."""
+
+    FAVORITES_MANAGE = "favorites:manage"
+    ACCOUNT_DELETE = "account:delete"
+    # Every scan with its counts and errors. The date of the last one is public.
+    INDEX_JOBS_READ = "index-jobs:read"
+
+
+ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
+    Role.USER: frozenset({Permission.FAVORITES_MANAGE, Permission.ACCOUNT_DELETE}),
+    # Admins may do everything, including what is added later.
+    Role.ADMIN: frozenset(Permission),
+}
+
+
+def permissions_of(role: Role) -> frozenset[Permission]:
+    return ROLE_PERMISSIONS[role]

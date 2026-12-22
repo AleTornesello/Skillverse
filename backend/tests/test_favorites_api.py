@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.api.dependencies import get_catalog_service, get_current_user, get_favorite_service
 from app.core.config import Settings
 from app.core.errors import FavoritesLimitError, NotFoundError
+from app.core.permissions import Permission, Role
 from app.main import create_app
 from app.models.auth import UserRead
 from app.models.catalog import ItemKind
@@ -25,6 +26,8 @@ USER = UserRead(
     avatar_url=None,
     has_password=True,
     providers=[],
+    role=Role.USER,
+    permissions=[Permission.FAVORITES_MANAGE],
     created_at=NOW,
 )
 
@@ -122,6 +125,16 @@ def test_add_list_and_remove_favorites(api: TestClient, world: World) -> None:
 
     assert api.delete(f"/api/v1/favorites/agent/{beta}").status_code == 204
     assert api.get("/api/v1/favorites/ids").json() == {"items": [{"kind": "skill", "item_id": pdf}]}
+
+
+@pytest.mark.parametrize("path", ["/favorites", "/favorites/ids", "/agents?favorites=true"])
+def test_favorites_need_the_permission(api: TestClient, world: World, path: str) -> None:
+    world.user = USER.model_copy(update={"permissions": []})
+
+    response = api.get(f"/api/v1{path}")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
 
 
 def test_adding_twice_keeps_one_favorite(api: TestClient, world: World) -> None:

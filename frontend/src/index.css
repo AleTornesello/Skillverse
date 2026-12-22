@@ -257,6 +257,59 @@
   letter-spacing: var(--tracking-display);
 }
 
+/* ---------- Admin ---------- */
+
+.index-jobs {
+  overflow-x: auto;
+  padding: var(--space-2) var(--space-4);
+}
+
+.index-jobs table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.index-jobs th,
+.index-jobs td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.index-jobs thead th {
+  color: var(--color-text-muted);
+  vertical-align: bottom;
+}
+
+.index-jobs th[scope='colgroup'] {
+  text-align: center;
+}
+
+.index-jobs tr > :first-child:not([colspan]):not(thead tr + tr > *),
+.index-jobs thead tr:first-child > :nth-child(2),
+.index-jobs tbody th + td {
+  text-align: left;
+}
+
+.index-jobs .index-jobs__row--explained > * {
+  border-bottom: 0;
+}
+
+.index-jobs .index-jobs__error {
+  padding-top: 0;
+  color: var(--color-text-muted);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.index-jobs tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
 /* ---------- Accounts ---------- */
 
 .user-menu {
@@ -1255,6 +1308,16 @@
   background: color-mix(in srgb, var(--color-warning) 14%, transparent);
   color: var(--color-warning);
   font-weight: var(--weight-semibold);
+}
+
+.badge--success {
+  border-color: color-mix(in srgb, var(--color-success) 50%, transparent);
+  color: var(--color-success);
+}
+
+.badge--danger {
+  border-color: color-mix(in srgb, var(--color-danger) 50%, transparent);
+  color: var(--color-danger);
 }
 
 .card__chips {

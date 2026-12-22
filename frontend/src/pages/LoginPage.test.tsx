@@ -12,6 +12,8 @@ export const ADA: UserRead = {
   avatar_url: null,
   has_password: true,
   providers: [],
+  role: 'user',
+  permissions: ['account:delete', 'favorites:manage'],
   created_at: '2026-12-01T00:00:00Z',
 }
 

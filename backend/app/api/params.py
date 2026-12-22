@@ -7,7 +7,8 @@ from typing import Annotated
 from fastapi import Depends, Query
 
 from app.api.dependencies import CurrentUserDep
-from app.core.errors import UnauthorizedError
+from app.core.errors import ForbiddenError, UnauthorizedError
+from app.core.permissions import Permission
 from app.models.catalog import ModelFamily
 from app.repositories.items import ItemFilter
 
@@ -85,6 +86,8 @@ def get_favorites_of(
         return None
     if user is None:
         raise UnauthorizedError("Sign in to see your favorites")
+    if Permission.FAVORITES_MANAGE not in user.permissions:
+        raise ForbiddenError("Your account is not allowed to do this")
     return user.id
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDateTime, formatRelativeTime } from './relativeTime'
+import { formatDuration, formatDateTime, formatRelativeTime } from './relativeTime'
 
 const NOW = new Date('2026-12-11T12:00:00Z')
 
@@ -33,5 +33,21 @@ describe('formatRelativeTime', () => {
 describe('formatDateTime', () => {
   it('shows the date and time', () => {
     expect(formatDateTime(NOW, 'en')).toMatch(/Dec 11, 2026/)
+  })
+})
+
+describe('formatDuration', () => {
+  it.each([
+    [0, '0s'],
+    [45, '45s'],
+    [60, '1m 0s'],
+    [245, '4m 5s'],
+    [3600, '1h 0m'],
+    [3725, '1h 2m'],
+    // Clocks that disagree never give a negative time.
+    [-5, '0s'],
+  ])('formats %d seconds as %s', (seconds, expected) => {
+    const start = new Date('2026-12-11T12:00:00Z')
+    expect(formatDuration(start, new Date(start.getTime() + seconds * 1000))).toBe(expected)
   })
 })

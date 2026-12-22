@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import ClassVar
 from urllib.parse import parse_qs, urlparse
 
@@ -11,6 +11,7 @@ from pydantic import SecretStr
 
 from app.api.dependencies import get_auth_service, get_oauth_providers, require_user
 from app.core.config import Settings
+from app.core.permissions import ROLE_PERMISSIONS, Permission, Role
 from app.integrations.oauth.base import OAuthProfile, OAuthProvider
 from app.main import create_app
 from app.services.auth import AuthService
@@ -115,6 +116,8 @@ def test_register_signs_in(api: TestClient) -> None:
     assert body["username"] == "Ada_L"
     assert body["has_password"] is True
     assert body["providers"] == []
+    assert body["role"] == "user"
+    assert body["permissions"] == ["account:delete", "favorites:manage"]
     assert "password_hash" not in body
     assert PASSWORD not in response.text
     cookie = response.headers["set-cookie"]
@@ -122,6 +125,41 @@ def test_register_signs_in(api: TestClient) -> None:
     assert "HttpOnly" in cookie
     assert "samesite=lax" in cookie.lower()
     assert api.get("/api/v1/auth/me").json()["username"] == "Ada_L"
+
+
+def test_register_ignores_a_requested_role(api: TestClient) -> None:
+    response = api.post(
+        "/api/v1/auth/register", json={"username": "eve", "password": PASSWORD, "role": "admin"}
+    )
+
+    assert response.json()["role"] == "user"
+    assert api.get("/api/v1/auth/me").json()["role"] == "user"
+
+
+async def test_a_new_role_applies_to_the_current_session(
+    api: TestClient, users: FakeUserRepository
+) -> None:
+    register(api)
+
+    await users.set_role("ada", Role.ADMIN, at=datetime.now(UTC))
+
+    me = api.get("/api/v1/auth/me").json()
+    assert me["role"] == "admin"
+    assert set(me["permissions"]) == set(Permission)
+
+
+def test_guard_rejects_users_without_the_permission(
+    api: TestClient, users: FakeUserRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert api.delete("/api/v1/auth/me").status_code == 401
+    register(api)
+    monkeypatch.setitem(ROLE_PERMISSIONS, Role.USER, frozenset())
+
+    response = api.delete("/api/v1/auth/me")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+    assert len(users.users) == 1
 
 
 def test_session_cookie_is_secure_by_default(

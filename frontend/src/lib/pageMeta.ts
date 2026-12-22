@@ -89,6 +89,12 @@ export const ACCOUNT_META: PageMeta = {
   path: '/account',
 }
 
+export const INDEX_JOBS_META: PageMeta = {
+  title: 'Index jobs',
+  description: 'Every GitHub scan Skillverse has run.',
+  path: '/admin/index-jobs',
+}
+
 export const REGISTER_META: PageMeta = {
   title: 'Create an account',
   description: 'Create a Skillverse account with a username and password or a social account.',

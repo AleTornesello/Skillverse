@@ -2,10 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.dependencies import FavoriteServiceDep, RequiredUserDep
+from app.api.dependencies import FavoriteServiceDep, RequiredUserDep, require_permission
 from app.api.params import PaginationDep
+from app.core.permissions import Permission
 from app.models.catalog import ItemKind, Page
 from app.models.errors import ErrorResponse
 from app.models.favorites import FavoriteKeysRead, FavoriteRead
@@ -13,7 +14,11 @@ from app.models.favorites import FavoriteKeysRead, FavoriteRead
 router = APIRouter(
     prefix="/favorites",
     tags=["favorites"],
-    responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse}},
+    dependencies=[Depends(require_permission(Permission.FAVORITES_MANAGE))],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+    },
 )
 
 

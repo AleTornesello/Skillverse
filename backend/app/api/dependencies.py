@@ -1,6 +1,6 @@
 """FastAPI dependencies that wire repositories and services for request handlers."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from typing import Annotated, cast
 
@@ -8,7 +8,8 @@ from fastapi import Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
-from app.core.errors import UnauthorizedError
+from app.core.errors import ForbiddenError, UnauthorizedError
+from app.core.permissions import Permission
 from app.db.client import MongoDocument
 from app.integrations.github.client import GitHubClient
 from app.integrations.oauth.base import OAuthProvider
@@ -153,6 +154,21 @@ async def require_user(user: CurrentUserDep) -> UserRead:
 
 
 RequiredUserDep = Annotated[UserRead, Depends(require_user)]
+
+
+def require_permission(permission: Permission) -> Callable[[UserRead], Awaitable[UserRead]]:
+    """Guard for endpoints that need a permission: answers 401 `unauthorized` to anonymous
+    visitors and 403 `forbidden` to users whose role does not grant it.
+
+    Use `dependencies=[Depends(require_permission(Permission.X))]` on a route or router.
+    """
+
+    async def check(user: RequiredUserDep) -> UserRead:
+        if permission not in user.permissions:
+            raise ForbiddenError("Your account is not allowed to do this")
+        return user
+
+    return check
 
 
 def get_favorite_service(db: DatabaseDep) -> FavoriteService:

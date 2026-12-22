@@ -10,6 +10,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import DuplicateKeyError
 
 from app.core.errors import ConflictError, UsernameTakenError
+from app.core.permissions import Role
 from app.db import collections
 from app.db.client import MongoDocument
 from app.models.auth import UserDocument
@@ -88,6 +89,21 @@ class UserRepository:
             {"_id": oid}, {"$set": update}, return_document=ReturnDocument.AFTER
         )
         return None if document is None else _stored(document)
+
+    async def set_role(self, username: str, role: Role, *, at: datetime) -> StoredUser | None:
+        document = await self._collection.find_one_and_update(
+            {"username_key": username.lower()},
+            {"$set": {"role": role, "updated_at": at}},
+            return_document=ReturnDocument.AFTER,
+        )
+        return None if document is None else _stored(document)
+
+    async def fill_missing_roles(self) -> int:
+        """Set the `user` role on accounts created before roles existed."""
+        result = await self._collection.update_many(
+            {"role": {"$exists": False}}, {"$set": {"role": Role.USER}}
+        )
+        return result.modified_count
 
     async def delete(self, user_id: str) -> None:
         oid = _object_id(user_id)

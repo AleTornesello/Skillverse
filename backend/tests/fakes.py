@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.errors import ConflictError, UsernameTakenError
+from app.core.permissions import Role
 from app.models.auth import SessionDocument, UserDocument
 from app.models.catalog import (
     CatalogItemDocument,
@@ -24,6 +25,7 @@ from app.models.catalog import (
 )
 from app.models.favorites import FavoriteDocument
 from app.models.index_job import (
+    IndexJobDetailRead,
     IndexJobDocument,
     IndexJobRead,
     IndexJobStats,
@@ -412,6 +414,18 @@ class FakeIndexJobRepository:
         last = max(finished, key=lambda job: job.finished_at or _NO_DATE)
         return IndexJobRead.model_validate(last.model_dump())
 
+    async def list_newest(self, *, skip: int, limit: int) -> tuple[list[IndexJobDetailRead], int]:
+        newest = sorted(self.jobs.items(), key=lambda row: row[1].started_at, reverse=True)
+        jobs = [
+            IndexJobDetailRead(
+                id=job_id,
+                repositories_pending=len(job.progress.pending_repositories),
+                **job.model_dump(include={"status", "stats", "error", "started_at", "finished_at"}),
+            )
+            for job_id, job in newest
+        ]
+        return jobs[skip : skip + limit], len(jobs)
+
     async def find_last_progress(self) -> ScanProgress:
         # The fake clock may stand still between scans, so the last one created wins.
         finished = [job for job in self.jobs.values() if job.finished_at]
@@ -466,6 +480,13 @@ class FakeUserRepository:
             update["avatar_url"] = avatar_url
         self.users[user_id] = user.model_copy(update=update)
         return self.users[user_id]
+
+    async def set_role(self, username: str, role: Role, *, at: datetime) -> StoredUser | None:
+        user = await self.find_by_username(username)
+        if user is None:
+            return None
+        self.users[user.id] = user.model_copy(update={"role": role, "updated_at": at})
+        return self.users[user.id]
 
     async def delete(self, user_id: str) -> None:
         self.users.pop(user_id, None)

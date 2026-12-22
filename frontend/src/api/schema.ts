@@ -278,7 +278,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List every scan, last started first (admins only) */
+        get: operations["list_index_jobs"];
         put?: never;
         /** Run one GitHub scan (scheduled job, needs the CRON_SECRET bearer token) */
         post: operations["run_index_job"];
@@ -724,6 +725,27 @@ export interface components {
             status: "ok";
         };
         /**
+         * IndexJobDetailRead
+         * @description A scan as shown to admins, finished or not.
+         */
+        IndexJobDetailRead: {
+            /** Id */
+            id: string;
+            status: components["schemas"]["IndexJobStatus"];
+            stats: components["schemas"]["IndexJobStats"];
+            /** Repositories Pending */
+            repositories_pending: number;
+            /** Error */
+            error: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
          * IndexJobRead
          * @description A finished scan, as shown to visitors (e.g. "last scan" in the web app).
          */
@@ -746,6 +768,39 @@ export interface components {
          */
         IndexJobRunRead: {
             status: components["schemas"]["IndexJobStatus"];
+        };
+        /** IndexJobStats */
+        IndexJobStats: {
+            /**
+             * Repositories Found
+             * @default 0
+             */
+            repositories_found: number;
+            /**
+             * Repositories Indexed
+             * @default 0
+             */
+            repositories_indexed: number;
+            /**
+             * Repositories Unchanged
+             * @default 0
+             */
+            repositories_unchanged: number;
+            /**
+             * Repositories Failed
+             * @default 0
+             */
+            repositories_failed: number;
+            /**
+             * Items Upserted
+             * @default 0
+             */
+            items_upserted: number;
+            /**
+             * Items Removed
+             * @default 0
+             */
+            items_removed: number;
         };
         /**
          * IndexJobStatus
@@ -846,6 +901,23 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** Page[IndexJobDetailRead] */
+        Page_IndexJobDetailRead_: {
+            /** Items */
+            items: components["schemas"]["IndexJobDetailRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /**
+         * Permission
+         * @description An action that needs an account, named `<resource>:<action>`.
+         * @enum {string}
+         */
+        Permission: "favorites:manage" | "account:delete" | "index-jobs:read";
         /** PlatformStatsRead */
         PlatformStatsRead: {
             /** Items Total */
@@ -937,6 +1009,11 @@ export interface components {
             workflows_count: number;
         };
         /**
+         * Role
+         * @enum {string}
+         */
+        Role: "user" | "admin";
+        /**
          * Tool
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
          * @enum {string}
@@ -981,6 +1058,9 @@ export interface components {
             has_password: boolean;
             /** Providers */
             providers: string[];
+            role: components["schemas"]["Role"];
+            /** Permissions */
+            permissions: components["schemas"]["Permission"][];
             /**
              * Created At
              * Format: date-time
@@ -1730,6 +1810,57 @@ export interface operations {
             };
         };
     };
+    list_index_jobs: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number */
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_IndexJobDetailRead_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     run_index_job: {
         parameters: {
             query?: {
@@ -2000,6 +2131,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list_auth_providers: {
@@ -2129,6 +2269,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2167,6 +2316,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     add_favorite: {
@@ -2190,6 +2348,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2247,6 +2414,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

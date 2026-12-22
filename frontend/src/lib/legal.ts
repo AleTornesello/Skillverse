@@ -9,4 +9,4 @@ export const LEGAL_CONTACT_EMAIL = import.meta.env.VITE_LEGAL_CONTACT_EMAIL?.tri
 export const LEGAL_CONTACT_FALLBACK_URL = 'https://github.com/AleTornesello'
 
 /** Date shown as "Last updated" on both pages. Change it whenever their content changes. */
-export const LEGAL_LAST_UPDATED = '14 December 2026'
+export const LEGAL_LAST_UPDATED = '22 December 2026'

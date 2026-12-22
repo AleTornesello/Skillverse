@@ -35,7 +35,10 @@ export function PrivacyPage() {
       <h2>If you create an account</h2>
       <p>Creating an account is optional. If you do, Skillverse stores:</p>
       <ul>
-        <li>your username and the date the account was created and last used;</li>
+        <li>
+          your username, your role (user or admin) and the date the account was created and last
+          used;
+        </li>
         <li>
           your password, only as a salted, one-way hash (scrypt): nobody, including the operator,
           can read it;

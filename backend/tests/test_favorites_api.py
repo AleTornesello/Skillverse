@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.api.dependencies import get_catalog_service, get_current_user, get_favorite_service
 from app.core.config import Settings
 from app.core.errors import FavoritesLimitError, NotFoundError
+from app.core.permissions import Permission, Role
 from app.main import create_app
 from app.models.auth import UserRead
 from app.models.catalog import ItemKind
@@ -25,6 +26,8 @@ USER = UserRead(
     avatar_url=None,
     has_password=True,
     providers=[],
+    role=Role.USER,
+    permissions=[Permission.FAVORITES_MANAGE],
     created_at=NOW,
 )
 

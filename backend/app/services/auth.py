@@ -18,6 +18,7 @@ from app.core.errors import (
     UsernameTakenError,
 )
 from app.core.passwords import DUMMY_PASSWORD_HASH, hash_password, verify_password
+from app.core.permissions import permissions_of
 from app.core.tokens import hash_token, new_session_token, sign, unsign
 from app.integrations.oauth.base import OAuthProfile, OAuthProvider, new_code_verifier
 from app.models.auth import (
@@ -51,6 +52,8 @@ def to_user_read(user: StoredUser) -> UserRead:
         avatar_url=user.avatar_url,
         has_password=user.password_hash is not None,
         providers=sorted({identity.provider for identity in user.identities}),
+        role=user.role,
+        permissions=sorted(permissions_of(user.role)),
         created_at=user.created_at,
     )
 

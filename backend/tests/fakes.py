@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.core.errors import ConflictError, UsernameTakenError
+from app.core.permissions import Role
 from app.models.auth import SessionDocument, UserDocument
 from app.models.catalog import (
     CatalogItemDocument,
@@ -466,6 +467,13 @@ class FakeUserRepository:
             update["avatar_url"] = avatar_url
         self.users[user_id] = user.model_copy(update=update)
         return self.users[user_id]
+
+    async def set_role(self, username: str, role: Role, *, at: datetime) -> StoredUser | None:
+        user = await self.find_by_username(username)
+        if user is None:
+            return None
+        self.users[user.id] = user.model_copy(update={"role": role, "updated_at": at})
+        return self.users[user.id]
 
     async def delete(self, user_id: str) -> None:
         self.users.pop(user_id, None)

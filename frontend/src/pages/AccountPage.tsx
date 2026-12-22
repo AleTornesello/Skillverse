@@ -34,6 +34,7 @@ export function AccountPage() {
       <p className="account-page__who">
         Signed in as <strong>{user.username}</strong>
         {user.providers.length > 0 && <> through {user.providers.join(', ')}</>}.
+        {user.role === 'admin' && <span className="badge account-page__role">Admin</span>}
       </p>
       <FavoritesList />
       <DeleteAccount

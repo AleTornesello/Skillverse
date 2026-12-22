@@ -846,6 +846,12 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /**
+         * Permission
+         * @description An action that needs an account, named `<resource>:<action>`.
+         * @enum {string}
+         */
+        Permission: "favorites:manage" | "account:delete";
         /** PlatformStatsRead */
         PlatformStatsRead: {
             /** Items Total */
@@ -937,6 +943,11 @@ export interface components {
             workflows_count: number;
         };
         /**
+         * Role
+         * @enum {string}
+         */
+        Role: "user" | "admin";
+        /**
          * Tool
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
          * @enum {string}
@@ -981,6 +992,9 @@ export interface components {
             has_password: boolean;
             /** Providers */
             providers: string[];
+            role: components["schemas"]["Role"];
+            /** Permissions */
+            permissions: components["schemas"]["Permission"][];
             /**
              * Created At
              * Format: date-time
@@ -2000,6 +2014,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list_auth_providers: {
@@ -2129,6 +2152,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -2167,6 +2199,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     add_favorite: {
@@ -2190,6 +2231,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2247,6 +2297,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

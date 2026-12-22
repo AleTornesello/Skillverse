@@ -6,10 +6,12 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 import app.api.index_jobs
-from app.api.dependencies import get_index_job_service
+from app.api.dependencies import get_current_user, get_index_job_service
 from app.core.config import Settings
+from app.core.permissions import Role, permissions_of
 from app.main import create_app
-from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.models.auth import UserRead
+from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus, ScanProgress
 from app.services.index_jobs import IndexJobService
 from app.services.scan import SearchRange
 from tests.fakes import FakeIndexJobRepository
@@ -145,10 +147,10 @@ def test_run_index_job_without_github_token_is_unavailable(cron_client: TestClie
     assert response.json()["error"]["code"] == "scan_not_configured"
 
 
-def test_index_jobs_cannot_be_listed(cron_client: TestClient) -> None:
+def test_the_cron_secret_does_not_list_index_jobs(cron_client: TestClient) -> None:
     response = cron_client.get("/api/v1/index-jobs", headers=AUTH)
 
-    assert response.status_code == 405
+    assert response.status_code == 401
 
 
 def test_unknown_index_job_route_returns_not_found(cron_client: TestClient) -> None:
@@ -231,3 +233,73 @@ def test_latest_index_job_needs_no_credentials(jobs_client: TestClient) -> None:
     )
 
     assert response.status_code == 404
+
+
+def sign_in(client: TestClient, role: Role) -> None:
+    user = UserRead(
+        id="user-1",
+        username="ada",
+        display_name=None,
+        avatar_url=None,
+        has_password=True,
+        providers=[],
+        role=role,
+        permissions=sorted(permissions_of(role)),
+        created_at=NOW,
+    )
+    client.app.dependency_overrides[get_current_user] = lambda: user  # type: ignore[attr-defined]
+
+
+async def test_admins_list_every_index_job_newest_first(
+    jobs_client: TestClient, jobs: FakeIndexJobRepository
+) -> None:
+    failed = job(IndexJobStatus.FAILED, 1).model_copy(
+        update={
+            "error": "boom",
+            "stats": IndexJobStats(repositories_found=4, repositories_indexed=1),
+            "progress": ScanProgress(pending_repositories=["acme/a", "acme/b"]),
+        }
+    )
+    await jobs.create(failed)
+    await jobs.create(job(IndexJobStatus.SUCCEEDED, 2))
+    running = job(IndexJobStatus.RUNNING, None)
+    await jobs.create(running.model_copy(update={"started_at": NOW + timedelta(hours=3)}))
+    sign_in(jobs_client, Role.ADMIN)
+
+    response = jobs_client.get("/api/v1/index-jobs")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert body["total"] == 3
+    assert [row["status"] for row in body["items"]] == ["running", "succeeded", "failed"]
+    assert body["items"][0]["finished_at"] is None
+    assert body["items"][2] == {
+        "id": "1",
+        "status": "failed",
+        "stats": IndexJobStats(repositories_found=4, repositories_indexed=1).model_dump(),
+        "repositories_pending": 2,
+        "error": "boom",
+        "started_at": "2026-12-01T01:00:00Z",
+        "finished_at": "2026-12-01T01:05:00Z",
+    }
+
+    second = jobs_client.get("/api/v1/index-jobs?page=2&page_size=2").json()
+    assert [row["status"] for row in second["items"]] == ["failed"]
+    assert (second["total"], second["page"], second["page_size"]) == (3, 2, 2)
+
+
+def test_only_admins_list_index_jobs(jobs_client: TestClient) -> None:
+    assert jobs_client.get("/api/v1/index-jobs").status_code == 401
+
+    sign_in(jobs_client, Role.USER)
+    response = jobs_client.get("/api/v1/index-jobs")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+
+
+def test_listing_index_jobs_validates_the_page(jobs_client: TestClient) -> None:
+    sign_in(jobs_client, Role.ADMIN)
+
+    assert jobs_client.get("/api/v1/index-jobs?page_size=101").status_code == 422

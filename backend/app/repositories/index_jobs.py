@@ -9,12 +9,27 @@ from pymongo.asynchronous.database import AsyncDatabase
 from app.db import collections
 from app.db.client import MongoDocument
 from app.models.index_job import (
+    IndexJobDetailRead,
     IndexJobDocument,
     IndexJobRead,
     IndexJobStats,
     IndexJobStatus,
     ScanProgress,
 )
+
+
+def _detail(document: MongoDocument) -> IndexJobDetailRead:
+    # Scans stored before progress was kept have none.
+    pending = (document.get("progress") or {}).get("pending_repositories") or []
+    return IndexJobDetailRead(
+        id=str(document["_id"]),
+        status=document["status"],
+        stats=document["stats"],
+        repositories_pending=len(pending),
+        error=document.get("error"),
+        started_at=document["started_at"],
+        finished_at=document.get("finished_at"),
+    )
 
 
 class IndexJobRepository:
@@ -57,6 +72,17 @@ class IndexJobRepository:
             projection={"_id": False, "status": True, "started_at": True, "finished_at": True},
         )
         return None if document is None else IndexJobRead.model_validate(document)
+
+    async def list_newest(self, *, skip: int, limit: int) -> tuple[list[IndexJobDetailRead], int]:
+        """One page of jobs of any status, last started first, and how many there are in all."""
+        cursor = self._collection.find(
+            projection={"queries": False, "progress.positions": False},
+            sort=[("started_at", DESCENDING)],
+            skip=skip,
+            limit=limit,
+        )
+        jobs = [_detail(document) async for document in cursor]
+        return jobs, await self._collection.count_documents({})
 
     async def find_last_progress(self) -> ScanProgress:
         """Where the most recently finished job stopped (the start, if there is none)."""

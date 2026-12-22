@@ -400,6 +400,37 @@ async def test_last_finished_index_job_skips_failed_and_running(
     assert last.finished_at == NOW + timedelta(hours=2, minutes=5)
 
 
+async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocument]) -> None:
+    jobs = IndexJobRepository(db)
+    assert await jobs.list_newest(skip=0, limit=10) == ([], 0)
+    ids = [
+        await jobs.create(
+            IndexJobDocument(
+                status=IndexJobStatus.RUNNING,
+                queries=["filename:SKILL.md"],
+                stats=IndexJobStats(repositories_found=hours),
+                progress=ScanProgress(pending_repositories=["acme/tools"] * hours),
+                started_at=NOW + timedelta(hours=hours),
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        for hours in range(3)
+    ]
+    # Stored before scans kept their progress.
+    await db["index_jobs"].update_many({"stats.repositories_found": 1}, {"$unset": {"progress": 1}})
+
+    listed, total = await jobs.list_newest(skip=0, limit=2)
+
+    assert total == 3
+    assert [j.id for j in listed] == [ids[2], ids[1]]
+    assert [j.repositories_pending for j in listed] == [2, 0]
+    assert listed[0].stats.repositories_found == 2
+    assert listed[0].started_at == NOW + timedelta(hours=2)
+    assert listed[0].finished_at is None
+    assert [j.id for j in (await jobs.list_newest(skip=2, limit=2))[0]] == [ids[0]]
+
+
 async def test_last_scan_progress_round_trips(db: AsyncDatabase[MongoDocument]) -> None:
     jobs = IndexJobRepository(db)
     assert await jobs.find_last_progress() == ScanProgress()

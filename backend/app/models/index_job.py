@@ -50,6 +50,20 @@ class IndexJobDocument(BaseModel):
     updated_at: datetime
 
 
+class IndexJobDetailRead(BaseModel):
+    """A scan as shown to admins, finished or not."""
+
+    id: str
+    status: IndexJobStatus
+    stats: IndexJobStats
+    # Repositories found but left for the next scan.
+    repositories_pending: int
+    # Why the scan failed or stopped early.
+    error: str | None
+    started_at: datetime
+    finished_at: datetime | None
+
+
 class IndexJobRunRead(BaseModel):
     """Outcome of a scan started through the API."""
 

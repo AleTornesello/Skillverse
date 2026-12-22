@@ -25,6 +25,7 @@ def user_doc(username: str) -> UserDocument:
 def test_admins_can_do_everything_a_user_can() -> None:
     assert permissions_of(Role.USER) == {Permission.FAVORITES_MANAGE, Permission.ACCOUNT_DELETE}
     assert permissions_of(Role.ADMIN) == set(Permission)
+    assert Permission.INDEX_JOBS_READ not in permissions_of(Role.USER)
 
 
 async def test_set_role_promotes_and_demotes() -> None:

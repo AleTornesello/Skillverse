@@ -25,6 +25,7 @@ from app.models.catalog import (
 )
 from app.models.favorites import FavoriteDocument
 from app.models.index_job import (
+    IndexJobDetailRead,
     IndexJobDocument,
     IndexJobRead,
     IndexJobStats,
@@ -412,6 +413,18 @@ class FakeIndexJobRepository:
             return None
         last = max(finished, key=lambda job: job.finished_at or _NO_DATE)
         return IndexJobRead.model_validate(last.model_dump())
+
+    async def list_newest(self, *, skip: int, limit: int) -> tuple[list[IndexJobDetailRead], int]:
+        newest = sorted(self.jobs.items(), key=lambda row: row[1].started_at, reverse=True)
+        jobs = [
+            IndexJobDetailRead(
+                id=job_id,
+                repositories_pending=len(job.progress.pending_repositories),
+                **job.model_dump(include={"status", "stats", "error", "started_at", "finished_at"}),
+            )
+            for job_id, job in newest
+        ]
+        return jobs[skip : skip + limit], len(jobs)
 
     async def find_last_progress(self) -> ScanProgress:
         # The fake clock may stand still between scans, so the last one created wins.

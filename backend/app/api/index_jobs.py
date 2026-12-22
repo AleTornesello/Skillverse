@@ -1,15 +1,19 @@
-"""GitHub scans over HTTP: the scheduler starts them (POST); the web app reads the last one."""
+"""GitHub scans over HTTP: the scheduler starts them (POST); the web app shows the last
+one to everybody and all of them to admins."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from fastapi.exceptions import RequestValidationError
 
-from app.api.dependencies import DatabaseDep, IndexJobServiceDep, SettingsDep
+from app.api.dependencies import DatabaseDep, IndexJobServiceDep, SettingsDep, require_permission
+from app.api.params import PaginationDep
 from app.core.errors import ScanFailedError
+from app.core.permissions import Permission
 from app.core.security import verify_cron_secret
+from app.models.catalog import Page
 from app.models.errors import ErrorResponse
-from app.models.index_job import IndexJobRead, IndexJobRunRead, IndexJobStatus
+from app.models.index_job import IndexJobDetailRead, IndexJobRead, IndexJobRunRead, IndexJobStatus
 from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, SEARCH_MAX_RESULTS
 from app.services.scan import SearchRange, run_scan
 
@@ -74,6 +78,25 @@ async def run_index_job(
     if job_status is IndexJobStatus.FAILED:
         raise ScanFailedError("The scan failed; see the index_jobs collection for details")
     return IndexJobRunRead(status=job_status)
+
+
+@router.get(
+    "",
+    response_model=Page[IndexJobDetailRead],
+    summary="List every scan, last started first (admins only)",
+    operation_id="list_index_jobs",
+    dependencies=[Depends(require_permission(Permission.INDEX_JOBS_READ))],
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorResponse},
+    },
+)
+async def list_index_jobs(
+    service: IndexJobServiceDep, pagination: PaginationDep, response: Response
+) -> Page[IndexJobDetailRead]:
+    response.headers["Cache-Control"] = "no-store"
+    return await service.list_jobs(page=pagination.page, page_size=pagination.page_size)
 
 
 @router.get(

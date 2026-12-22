@@ -13,6 +13,8 @@ class Permission(StrEnum):
 
     FAVORITES_MANAGE = "favorites:manage"
     ACCOUNT_DELETE = "account:delete"
+    # Every scan with its counts and errors. The date of the last one is public.
+    INDEX_JOBS_READ = "index-jobs:read"
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

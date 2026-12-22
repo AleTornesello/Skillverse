@@ -27,8 +27,8 @@ from app.models.index_job import (
     IndexJobDocument,
     IndexJobStats,
     IndexJobStatus,
-    QueryPage,
     ScanProgress,
+    SearchPosition,
 )
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import FileActivity, ItemRepository
@@ -37,9 +37,9 @@ from app.services.grouping import regroup
 
 logger = logging.getLogger(__name__)
 
-_SEARCH_PAGE_SIZE = 50
-# GitHub never returns more than 1,000 code search results (20 pages of 50).
-_SEARCH_LAST_PAGE = 20
+DEFAULT_SEARCH_PAGE_SIZE = 50
+# GitHub never returns more than 1,000 code search results.
+SEARCH_MAX_RESULTS = 1000
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,9 @@ class IndexerOptions:
     # function's time limit; the next run skips the repositories that did not change. `None`
     # means no limit.
     time_budget_seconds: float | None = None
+    search_page_size: int = DEFAULT_SEARCH_PAGE_SIZE
+    # Page every query starts at. `None` continues where the previous scan stopped.
+    search_start_page: int | None = None
 
 
 class _TimeBudgetExhaustedError(Exception):
@@ -68,6 +71,18 @@ class RepositoryResult:
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _add_up_to(limit: int, names: list[str | None], found: dict[str, None]) -> int | None:
+    """Add the names (`None` is skipped) to `found`. Returns the index of the first new one that
+    did not fit in `limit`, or `None` if they all did."""
+    for index, name in enumerate(names):
+        if name is None or name in found:
+            continue
+        if len(found) >= limit:
+            return index
+        found[name] = None
+    return None
 
 
 class IndexerService:
@@ -105,6 +120,12 @@ class IndexerService:
             )
         )
         progress = await self._jobs.find_last_progress()
+        if self._options.search_start_page is not None:
+            # Set before anything can stop the scan, so the next one still starts there.
+            offset = (self._options.search_start_page - 1) * self._options.search_page_size
+            progress.positions = [
+                SearchPosition(query=query, offset=offset) for query in self._options.queries
+            ]
         status = IndexJobStatus.SUCCEEDED
         error: str | None = None
         try:
@@ -119,11 +140,11 @@ class IndexerService:
 
             if self._budget_exhausted(started_at):
                 raise _TimeBudgetExhaustedError
-            next_pages = {entry.query: entry.page for entry in progress.next_pages}
-            discovered = await self.discover_repositories(next_pages)
+            offsets = {entry.query: entry.offset for entry in progress.positions}
+            discovered = await self.discover_repositories(offsets)
             stats.repositories_found = len(discovered)
-            progress.next_pages = [
-                QueryPage(query=query, page=page) for query, page in next_pages.items()
+            progress.positions = [
+                SearchPosition(query=query, offset=offset) for query, offset in offsets.items()
             ]
             progress.pending_repositories = [name for name in discovered if name not in done]
             await self._index_pending(progress, stats, force=force, started_at=started_at)
@@ -240,60 +261,59 @@ class IndexerService:
             return False
         return (self._clock() - started_at).total_seconds() >= budget
 
-    async def discover_repositories(self, next_pages: dict[str, int] | None = None) -> list[str]:
+    async def discover_repositories(self, offsets: dict[str, int] | None = None) -> list[str]:
         """Public repositories matching any configured code search query, in discovery order.
 
-        Each query is read from its page in `next_pages` (the first, if absent), which is updated
-        to where the next scan should continue once every query has been searched.
+        Each query is read from its result number in `offsets` (the first, if absent), which is
+        updated to where the next scan should continue once every query has been searched.
 
         The repository cap is shared between the queries: each one may fill an equal part of
         what is left, so a query with many results (e.g. `filename:SKILL.md`) cannot crowd out
         the ones after it (e.g. agentic workflows). What a query leaves unused goes to the next.
         """
-        previous = next_pages or {}
+        previous = offsets or {}
         found: dict[str, None] = {}
         queries = self._options.queries
-        continue_at = {query: previous.get(query, 1) for query in queries}
+        continue_at = {query: previous.get(query, 0) for query in queries}
         for position, query in enumerate(queries):
             remaining = self._options.max_repositories - len(found)
             if remaining <= 0:
                 break
             share = max(1, remaining // (len(queries) - position))
             continue_at[query] = await self._search_query(
-                query, found, first_page=continue_at[query], limit=len(found) + share
+                query, found, offset=continue_at[query], limit=len(found) + share
             )
-        if next_pages is not None:
-            next_pages.clear()
-            next_pages.update(continue_at)
+        if offsets is not None:
+            offsets.clear()
+            offsets.update(continue_at)
         return list(found)
 
     async def _search_query(
-        self, query: str, found: dict[str, None], *, first_page: int, limit: int
+        self, query: str, found: dict[str, None], *, offset: int, limit: int
     ) -> int:
-        """Add the public repositories matching `query` to `found`, page by page from
-        `first_page`, until it holds `limit` repositories or the scan's pages are read. Returns
-        the page to continue at: the first again after the last result."""
-        if first_page > _SEARCH_LAST_PAGE:
-            first_page = 1
+        """Add the public repositories matching `query` to `found`, page by page from the result
+        number `offset`, until it holds `limit` repositories or the scan's pages are read.
+        Returns the offset to continue at: 0 again after the last result."""
+        page_size = self._options.search_page_size
+        last_page = SEARCH_MAX_RESULTS // page_size
+        first_page = offset // page_size + 1
+        if first_page > last_page:
+            offset, first_page = 0, 1
         for page in range(first_page, first_page + self._options.search_max_pages):
-            result = await self._github.search_code(query, page=page, per_page=_SEARCH_PAGE_SIZE)
-            for item in result.items:
-                name = item.repository.full_name
-                if item.repository.private or name in found:
-                    continue
-                if len(found) >= limit:
-                    # Read the rest of this page next time, unless that would repeat it forever.
-                    return page if page > first_page else page + 1
-                found[name] = None
-            if (
-                page >= _SEARCH_LAST_PAGE
-                or page * _SEARCH_PAGE_SIZE >= result.total_count
-                or not result.items
-            ):
-                return 1
-            if len(found) >= limit:
-                return page + 1
-        return first_page + self._options.search_max_pages
+            result = await self._github.search_code(query, page=page, per_page=page_size)
+            page_start = (page - 1) * page_size
+            # The first page may start with results the previous scan already read.
+            skipped = max(0, offset - page_start)
+            names = [
+                None if item.repository.private else item.repository.full_name
+                for item in result.items
+            ]
+            added = _add_up_to(limit, names[skipped:], found)
+            if added is not None:
+                return page_start + skipped + added
+            if not names or page >= last_page or page * page_size >= result.total_count:
+                return 0
+        return (first_page - 1 + self._options.search_max_pages) * page_size
 
     async def index_repository(
         self, full_name: str, *, force: bool = False, started_at: datetime | None = None

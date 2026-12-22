@@ -59,6 +59,18 @@ query's last result. GitHub returns at most 1,000 results per query, so a full p
 completed scans. When the time budget or the rate limit stops a scan, the next one first indexes the
 repositories that were left, then moves on. The position is stored in `index_jobs` (`progress`).
 
+One scan can read other results, without changing the configuration or deploying:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" \
+  "https://<site>/api/v1/index-jobs?start_page=1&pages=4&page_size=100"
+```
+
+Every parameter is optional: `start_page` (default: where the previous scan stopped; later scans
+continue from there), `pages` per query (1 to 10) and `page_size` (1 to 100, default 50). GitHub
+allows ten searches a minute, so many pages leave less of the time budget for indexing; what is
+left waits for the next scan. `GITHUB_MAX_REPOSITORIES_PER_SCAN` still applies.
+
 Only files that match at least one query are indexed: each file path is checked against the
 `path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
 anchored at the root). With `GITHUB_SCAN_QUERIES=path:.claude/agents`, for example, only agents

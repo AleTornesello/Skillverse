@@ -2,16 +2,54 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Header, status
+from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi.exceptions import RequestValidationError
 
 from app.api.dependencies import DatabaseDep, IndexJobServiceDep, SettingsDep
 from app.core.errors import ScanFailedError
 from app.core.security import verify_cron_secret
 from app.models.errors import ErrorResponse
 from app.models.index_job import IndexJobRead, IndexJobRunRead, IndexJobStatus
-from app.services.scan import run_scan
+from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, SEARCH_MAX_RESULTS
+from app.services.scan import SearchRange, run_scan
 
 router = APIRouter(prefix="/index-jobs", tags=["index-jobs"])
+
+
+def get_search_range(
+    start_page: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            description=(
+                "Search result page every query starts at, counted in pages of `page_size`. "
+                "Later scans continue from there. Default: where the previous scan stopped"
+            ),
+        ),
+    ] = None,
+    pages: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=10,
+            description="Result pages to read per query. Default: `GITHUB_SEARCH_MAX_PAGES`",
+        ),
+    ] = None,
+    page_size: Annotated[
+        int | None,
+        Query(ge=1, le=100, description="Results per page. Default: 50"),
+    ] = None,
+) -> SearchRange:
+    last_page = SEARCH_MAX_RESULTS // (page_size or DEFAULT_SEARCH_PAGE_SIZE)
+    if start_page is not None and start_page > last_page:
+        message = (
+            f"GitHub returns at most {SEARCH_MAX_RESULTS} results: with this page size, the "
+            f"last page is {last_page}"
+        )
+        raise RequestValidationError(
+            [{"type": "value_error", "loc": ("query", "start_page"), "msg": message}]
+        )
+    return SearchRange(start_page=start_page, pages=pages, page_size=page_size)
 
 
 @router.post(
@@ -28,10 +66,11 @@ router = APIRouter(prefix="/index-jobs", tags=["index-jobs"])
 async def run_index_job(
     db: DatabaseDep,
     settings: SettingsDep,
+    search: Annotated[SearchRange, Depends(get_search_range)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> IndexJobRunRead:
     verify_cron_secret(authorization, settings.cron_secret)
-    job_status = await run_scan(db, settings, force=False)
+    job_status = await run_scan(db, settings, force=False, search=search)
     if job_status is IndexJobStatus.FAILED:
         raise ScanFailedError("The scan failed; see the index_jobs collection for details")
     return IndexJobRunRead(status=job_status)

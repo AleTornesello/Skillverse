@@ -20,17 +20,18 @@ class IndexJobStats(BaseModel):
     items_removed: int = 0
 
 
-class QueryPage(BaseModel):
+class SearchPosition(BaseModel):
     query: str
-    page: int
+    # Results already read. Not a page number, as the page size may differ between scans.
+    offset: int
 
 
 class ScanProgress(BaseModel):
     """Where a scan stopped, so the next one continues from there."""
 
-    # Search result page each query reads next. A list, as queries may hold characters that are
+    # Where each query reads its next results. A list, as queries may hold characters that are
     # special in Mongo field names (`.`, `$`).
-    next_pages: list[QueryPage] = []
+    positions: list[SearchPosition] = []
     # Repositories found but not indexed yet (the time budget or rate limit ran out).
     pending_repositories: list[str] = []
 

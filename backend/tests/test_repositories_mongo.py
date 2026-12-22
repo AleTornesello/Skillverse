@@ -30,8 +30,8 @@ from app.models.index_job import (
     IndexJobDocument,
     IndexJobStats,
     IndexJobStatus,
-    QueryPage,
     ScanProgress,
+    SearchPosition,
 )
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
@@ -408,7 +408,7 @@ async def test_last_scan_progress_round_trips(db: AsyncDatabase[MongoDocument]) 
     assert await jobs.find_last_progress() == ScanProgress()
 
     progress = ScanProgress(
-        next_pages=[QueryPage(query="path:.claude/agents", page=3)],
+        positions=[SearchPosition(query="path:.claude/agents", offset=150)],
         pending_repositories=["acme/tools"],
     )
     running = IndexJobDocument(

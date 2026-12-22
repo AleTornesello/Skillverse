@@ -121,6 +121,22 @@ async def test_scan_runs_the_indexer_with_the_settings(configured: Settings, for
         max_repositories=5,
         max_file_bytes=1234,
         time_budget_seconds=30.0,
+        search_page_size=50,
+        search_start_page=None,
+    )
+
+
+async def test_scan_search_range_overrides_the_settings(configured: Settings) -> None:
+    search = scan.SearchRange(start_page=3, pages=4, page_size=100)
+
+    await scan.run_scan(DB, configured, force=False, search=search)
+
+    assert FakeIndexer.created is not None
+    options = FakeIndexer.created.kwargs["options"]
+    assert (options.search_start_page, options.search_max_pages, options.search_page_size) == (
+        3,
+        4,
+        100,
     )
 
 

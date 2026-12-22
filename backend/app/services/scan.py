@@ -4,6 +4,8 @@ Shared by the command-line worker (`app.scan`) and the scheduled scan endpoint
 (`app.api.internal`), so both run exactly the same job.
 """
 
+from dataclasses import dataclass
+
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.config import Settings
@@ -15,11 +17,25 @@ from app.models.index_job import IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
-from app.services.indexer import IndexerOptions, IndexerService
+from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, IndexerOptions, IndexerService
+
+
+@dataclass(frozen=True)
+class SearchRange:
+    """Search results one scan reads per query. `None` keeps the configured behaviour."""
+
+    # `None` continues where the previous scan stopped.
+    start_page: int | None = None
+    pages: int | None = None
+    page_size: int | None = None
 
 
 async def run_scan(
-    db: AsyncDatabase[MongoDocument], settings: Settings, *, force: bool
+    db: AsyncDatabase[MongoDocument],
+    settings: Settings,
+    *,
+    force: bool,
+    search: SearchRange = SearchRange(),
 ) -> IndexJobStatus:
     if settings.github_token is None or not settings.github_token.get_secret_value():
         raise ScanNotConfiguredError(
@@ -37,10 +53,12 @@ async def run_scan(
             jobs=IndexJobRepository(db),
             options=IndexerOptions(
                 queries=settings.github_scan_queries,
-                search_max_pages=settings.github_search_max_pages,
+                search_max_pages=search.pages or settings.github_search_max_pages,
                 max_repositories=settings.github_max_repositories_per_scan,
                 max_file_bytes=settings.github_max_file_bytes,
                 time_budget_seconds=settings.github_scan_time_budget_seconds,
+                search_page_size=search.page_size or DEFAULT_SEARCH_PAGE_SIZE,
+                search_start_page=search.start_page,
             ),
         )
         return await indexer.run(force=force)

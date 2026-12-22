@@ -1732,7 +1732,14 @@ export interface operations {
     };
     run_index_job: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Search result page every query starts at, counted in pages of `page_size`. Later scans continue from there. Default: where the previous scan stopped */
+                start_page?: number | null;
+                /** @description Result pages to read per query. Default: `GITHUB_SEARCH_MAX_PAGES` */
+                pages?: number | null;
+                /** @description Results per page. Default: 50 */
+                page_size?: number | null;
+            };
             header?: {
                 authorization?: string | null;
             };

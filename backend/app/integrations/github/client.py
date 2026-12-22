@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 _API_VERSION = "2022-11-28"
 _MAX_ATTEMPTS = 3
+# Code search has its own quota (10 calls a minute), so its reset is never further away than this.
+_SEARCH_RESET_SECONDS = 61.0
 
 type Sleep = Callable[[float], Awaitable[None]]
 
@@ -83,7 +85,11 @@ class GitHubClient:
         self, query: str, *, page: int, per_page: int = 100
     ) -> GitHubCodeSearchPage:
         response = await self._request(
-            "/search/code", params={"q": query, "page": page, "per_page": per_page}
+            "/search/code",
+            params={"q": query, "page": page, "per_page": per_page},
+            # A scan that reads many pages outlasts the quota even when the configured wait is
+            # short, and would otherwise lose everything it found.
+            max_backoff=max(self._max_backoff, _SEARCH_RESET_SECONDS),
         )
         return GitHubCodeSearchPage.model_validate(response.json())
 
@@ -127,13 +133,15 @@ class GitHubClient:
         *,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        max_backoff: float | None = None,
     ) -> httpx.Response:
+        max_backoff = self._max_backoff if max_backoff is None else max_backoff
         for attempt in range(1, _MAX_ATTEMPTS + 1):
             response = await self._http.get(url, params=params, headers=headers)
             wait = self._backoff_seconds(response)
             if wait is None:
                 break
-            if wait > self._max_backoff or attempt == _MAX_ATTEMPTS:
+            if wait > max_backoff or attempt == _MAX_ATTEMPTS:
                 raise GitHubRateLimitError(
                     f"GitHub rate limit hit (retry in {wait:.0f}s)", response.status_code
                 )
@@ -146,7 +154,7 @@ class GitHubClient:
             raise GitHubError(
                 f"GitHub request failed with status {response.status_code}", response.status_code
             )
-        await self._throttle(response)
+        await self._throttle(response, max_backoff)
         return response
 
     def _backoff_seconds(self, response: httpx.Response) -> float | None:
@@ -162,12 +170,12 @@ class GitHubClient:
             return 60.0
         return None  # A plain 403 (e.g. forbidden resource) is not retried.
 
-    async def _throttle(self, response: httpx.Response) -> None:
+    async def _throttle(self, response: httpx.Response, max_backoff: float) -> None:
         """Wait for the quota to reset when the last call used it up, instead of failing."""
         if response.headers.get("X-RateLimit-Remaining") != "0":
             return
         wait = self._seconds_until_reset(response)
-        if wait > self._max_backoff:
+        if wait > max_backoff:
             raise GitHubRateLimitError(f"GitHub rate limit exhausted (resets in {wait:.0f}s)")
         logger.info("github quota exhausted, waiting for reset", extra={"wait_seconds": wait})
         await self._sleep(wait)

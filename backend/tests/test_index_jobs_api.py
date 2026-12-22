@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.main import create_app
 from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
 from app.services.index_jobs import IndexJobService
+from app.services.scan import SearchRange
 from tests.fakes import FakeIndexJobRepository
 
 SECRET = "s3cret-value-for-tests"  # noqa: S105
@@ -21,9 +22,13 @@ class ScanSpy:
     def __init__(self, result: IndexJobStatus = IndexJobStatus.SUCCEEDED) -> None:
         self.result = result
         self.calls: list[bool] = []
+        self.searches: list[SearchRange] = []
 
-    async def __call__(self, _db: object, _settings: Settings, *, force: bool) -> IndexJobStatus:
+    async def __call__(
+        self, _db: object, _settings: Settings, *, force: bool, search: SearchRange
+    ) -> IndexJobStatus:
         self.calls.append(force)
+        self.searches.append(search)
         return self.result
 
 
@@ -47,6 +52,48 @@ def test_run_index_job_runs_a_scan(cron_client: TestClient, scan: ScanSpy) -> No
     assert response.status_code == 200
     assert response.json() == {"status": "succeeded"}
     assert scan.calls == [False]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("", SearchRange()),
+        ("?pages=10", SearchRange(pages=10)),
+        ("?start_page=20", SearchRange(start_page=20)),
+        ("?start_page=10&pages=1&page_size=100", SearchRange(10, 1, 100)),
+    ],
+)
+def test_run_index_job_takes_a_search_range(
+    cron_client: TestClient, scan: ScanSpy, query: str, expected: SearchRange
+) -> None:
+    response = cron_client.post(f"/api/v1/index-jobs{query}", headers=AUTH)
+
+    assert response.status_code == 200
+    assert scan.searches == [expected]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "start_page=0",
+        "pages=0",
+        "pages=11",
+        "page_size=0",
+        "page_size=101",
+        "pages=many",
+        # Past the 1,000 results GitHub returns.
+        "start_page=21",
+        "start_page=11&page_size=100",
+    ],
+)
+def test_run_index_job_rejects_bad_search_ranges(
+    cron_client: TestClient, scan: ScanSpy, query: str
+) -> None:
+    response = cron_client.post(f"/api/v1/index-jobs?{query}", headers=AUTH)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert scan.calls == []
 
 
 def test_run_index_job_reports_partial_scans(cron_client: TestClient, scan: ScanSpy) -> None:

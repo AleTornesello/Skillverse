@@ -64,7 +64,7 @@
   ],
   "schedules": {
     "github-scan": {
-      "schedule": "0 */6 * * *",
+      "schedule": "0 */2 * * *",
       "path": "/api/v1/index-jobs",
       "requestMethod": "POST"
     }

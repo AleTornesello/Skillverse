@@ -177,7 +177,7 @@ async def test_discovery_pages_until_results_run_out(world: World) -> None:
         queries=["path:.claude/agents"], search_max_pages=10
     ).discover_repositories()
 
-    assert route.call_count == 3
+    assert route.call_count == 5
 
 
 @respx.mock
@@ -266,7 +266,7 @@ async def test_time_budget_ends_the_scan_as_partial(world: World) -> None:
         # Every reading of the clock moves time forward by one minute.
         return NOW + timedelta(minutes=next(ticks))
 
-    status = await world.indexer(clock=clock, time_budget_seconds=200).run()
+    status = await world.indexer(clock=clock, time_budget_seconds=260).run()
 
     assert status is IndexJobStatus.PARTIAL
     job = world.jobs.jobs["1"]
@@ -620,12 +620,12 @@ async def test_discovery_reads_full_pages_up_to_the_page_cap(world: World) -> No
         (call.request.url.params["page"], call.request.url.params["per_page"])
         for call in route.calls
     ]
-    assert pages == [("1", "100"), ("2", "100")]
+    assert pages == [("1", "50"), ("2", "50")]
 
 
 @respx.mock
 async def test_discovery_stops_on_the_page_holding_the_last_result(world: World) -> None:
-    route = mock_search_by_query({"q": ["a/one"]}, total=200)
+    route = mock_search_by_query({"q": ["a/one"]}, total=100)
 
     await world.indexer(queries=["q"], search_max_pages=10).discover_repositories()
 
@@ -925,3 +925,204 @@ async def test_backfill_counts_each_item_it_dates(world: World) -> None:
         "skills/csv/SKILL.md",
     }
     assert {call.request.url.params["sha"] for call in route.calls} == {"sha1"}
+
+
+def searched_pages(route: respx.Route) -> list[tuple[str, int]]:
+    params = [call.request.url.params for call in route.calls]
+    return [(p["q"], int(p["page"])) for p in params]
+
+
+@respx.mock
+async def test_each_scan_continues_after_the_pages_of_the_previous_one(world: World) -> None:
+    route = mock_search_by_query({"q1": [], "q2": []}, total=10_000)
+    route.mock(side_effect=lambda request: _one_result(request, total=10_000))
+    mock_missing_repositories()
+
+    for _ in range(2):
+        await world.indexer(queries=["q1", "q2"], search_max_pages=2).run()
+
+    assert searched_pages(route) == [
+        *[("q1", 1), ("q1", 2), ("q2", 1), ("q2", 2)],
+        *[("q1", 3), ("q1", 4), ("q2", 3), ("q2", 4)],
+    ]
+
+
+def _one_result(request: httpx.Request, *, total: int) -> httpx.Response:
+    """One repository per query and page, e.g. `q1/p3`."""
+    params = request.url.params
+    name = f"{params['q']}/p{params['page']}"
+    items = [{"path": "x.md", "repository": {"full_name": name, "private": False}}]
+    return httpx.Response(200, json={"total_count": total, "items": items})
+
+
+def mock_missing_repositories() -> respx.Route:
+    return respx.get(url__startswith=f"{BASE}/repos/").mock(return_value=httpx.Response(404))
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("total", "last_page"),
+    # GitHub serves 1,000 results at most: 20 pages of 50.
+    [(10_000, 20), (150, 3)],
+)
+async def test_search_starts_over_after_the_last_page(total: int, last_page: int) -> None:
+    world = World()
+    route = respx.get(f"{BASE}/search/code").mock(
+        side_effect=lambda request: _one_result(request, total=total)
+    )
+    offsets = {"q": (last_page - 1) * 50}
+    indexer = world.indexer(queries=["q"], search_max_pages=2)
+
+    await indexer.discover_repositories(offsets)
+
+    assert searched_pages(route) == [("q", last_page)]
+    assert offsets == {"q": 0}
+
+
+@respx.mock
+async def test_position_past_the_last_page_starts_over(world: World) -> None:
+    route = respx.get(f"{BASE}/search/code").mock(
+        side_effect=lambda request: _one_result(request, total=10_000)
+    )
+
+    await world.indexer(queries=["q"], search_max_pages=1).discover_repositories({"q": 1000})
+
+    assert searched_pages(route) == [("q", 1)]
+
+
+@respx.mock
+async def test_position_of_removed_queries_is_dropped(world: World) -> None:
+    mock_search_by_query({"new": ["a/one"]}, total=10_000)
+    offsets = {"old": 350}
+
+    await world.indexer(queries=["new"], search_max_pages=2).discover_repositories(offsets)
+
+    assert offsets == {"new": 100}
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("cap", "offset"),
+    # Page 1 holds a/1 and a/2, page 2 holds b/1 and b/2.
+    [(1, 1), (2, 2), (3, 3), (4, 4)],
+)
+async def test_results_past_the_repository_cap_are_left_to_the_next_scan(
+    cap: int, offset: int
+) -> None:
+    def search(request: httpx.Request) -> httpx.Response:
+        prefix = "a" if request.url.params["page"] == "1" else "b"
+        names = [f"{prefix}/1", f"{prefix}/2"]
+        items = [{"path": "x.md", "repository": {"full_name": n, "private": False}} for n in names]
+        return httpx.Response(200, json={"total_count": 10_000, "items": items})
+
+    respx.get(f"{BASE}/search/code").mock(side_effect=search)
+    names = ["a/1", "a/2", "b/1", "b/2"]
+    offsets: dict[str, int] = {}
+    indexer = World().indexer(
+        queries=["q"], search_max_pages=2, search_page_size=2, max_repositories=cap
+    )
+
+    assert await indexer.discover_repositories(offsets) == names[:cap]
+    assert offsets == {"q": offset}
+    if cap < 4:
+        # The next scan starts with exactly the first result that did not fit.
+        assert (await indexer.discover_repositories(offsets))[0] == names[cap]
+
+
+@respx.mock
+async def test_failed_search_keeps_the_position(world: World) -> None:
+    route = respx.get(f"{BASE}/search/code").mock(
+        side_effect=lambda request: _one_result(request, total=10_000)
+    )
+    mock_missing_repositories()
+    indexer = world.indexer(queries=["q1", "q2"], search_max_pages=1)
+    await indexer.run()
+    # The second query fails after the first one was read.
+    route.mock(
+        side_effect=lambda request: (
+            httpx.Response(422)
+            if request.url.params["q"] == "q2"
+            else _one_result(request, total=10_000)
+        )
+    )
+
+    assert await indexer.run() is IndexJobStatus.FAILED
+
+    progress = world.jobs.jobs["2"].progress
+    assert [(entry.query, entry.offset) for entry in progress.positions] == [("q1", 50), ("q2", 50)]
+
+
+@respx.mock
+async def test_scan_cut_short_leaves_its_repositories_to_the_next_one(world: World) -> None:
+    names = ["a/1", "a/2", "a/3"]
+    route = mock_search_by_query({"filename:SKILL.md": names}, total=10_000)
+    options: dict[str, Any] = {"queries": ["filename:SKILL.md"], "search_max_pages": 1}
+    for name in names:
+        mock_repository(name, "sha1", {"skills/pdf/SKILL.md": SKILL})
+    limited = httpx.Response(
+        403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "99999999999"}
+    )
+    second = respx.get(f"{BASE}/repos/a/2")
+    second.mock(return_value=limited)
+
+    assert await world.indexer(**options).run() is IndexJobStatus.PARTIAL
+    assert world.jobs.jobs["1"].progress.pending_repositories == ["a/2", "a/3"]
+    mock_repository("a/2", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    route.mock(return_value=httpx.Response(200, json={"total_count": 10_000, "items": []}))
+    assert await world.indexer(**options).run() is IndexJobStatus.SUCCEEDED
+
+    job = world.jobs.jobs["2"]
+    assert job.stats.repositories_indexed == 2
+    assert job.progress.pending_repositories == []
+    # The second scan had time left, so it also read the next page.
+    assert searched_pages(route) == [("filename:SKILL.md", 1), ("filename:SKILL.md", 2)]
+
+
+@respx.mock
+async def test_repository_too_large_for_a_scan_does_not_block_the_next_ones(world: World) -> None:
+    mock_search_by_query({"filename:SKILL.md": ["a/big", "a/small"]})
+    mock_repository("a/small", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    respx.get(f"{BASE}/repos/a/big").mock(
+        return_value=httpx.Response(
+            403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "99999999999"}
+        )
+    )
+
+    await world.indexer(queries=["filename:SKILL.md"]).run()
+    assert world.jobs.jobs["1"].progress.pending_repositories == ["a/small"]
+    await world.indexer(queries=["filename:SKILL.md"]).run()
+
+    assert list(world.repositories.documents) == ["a/small"]
+
+
+@respx.mock
+async def test_scan_can_start_at_a_page_and_later_ones_continue_from_it(world: World) -> None:
+    route = respx.get(f"{BASE}/search/code").mock(
+        side_effect=lambda request: _one_result(request, total=10_000)
+    )
+    mock_missing_repositories()
+    await world.indexer(queries=["q"], search_max_pages=1).run()
+
+    await world.indexer(
+        queries=["q"], search_start_page=4, search_max_pages=2, search_page_size=100
+    ).run()
+    await world.indexer(queries=["q"], search_max_pages=1).run()
+
+    sizes = [int(call.request.url.params["per_page"]) for call in route.calls]
+    assert list(zip(searched_pages(route), sizes, strict=True)) == [
+        (("q", 1), 50),
+        (("q", 4), 100),
+        (("q", 5), 100),
+        # 500 results were read: page 11 of 50 comes next.
+        (("q", 11), 50),
+    ]
+
+
+@respx.mock
+async def test_start_page_is_kept_when_the_scan_stops_before_searching(world: World) -> None:
+    mock_search(("acme/tools", False))
+
+    # No time at all: the scan ends before its first search.
+    await world.indexer(queries=["q"], search_start_page=3, time_budget_seconds=0).run()
+
+    assert [entry.offset for entry in world.jobs.jobs["1"].progress.positions] == [100]

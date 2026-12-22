@@ -53,13 +53,31 @@ each repository's tree at the head of its default branch and indexes:
 Each query may fill an equal part of `GITHUB_MAX_REPOSITORIES_PER_SCAN` (what one leaves unused
 goes to the next), so a query with many results cannot crowd out the others.
 
+Scans are small and frequent. Each one reads `GITHUB_SEARCH_MAX_PAGES` (default 2) pages of 50
+results per query, continuing after the pages the previous scan read, and starts over after a
+query's last result. GitHub returns at most 1,000 results per query, so a full pass takes ten
+completed scans. When the time budget or the rate limit stops a scan, the next one first indexes the
+repositories that were left, then moves on. The position is stored in `index_jobs` (`progress`).
+
+One scan can read other results, without changing the configuration or deploying:
+
+```bash
+curl -X POST -H "Authorization: Bearer $CRON_SECRET" \
+  "https://<site>/api/v1/index-jobs?start_page=1&pages=4&page_size=100"
+```
+
+Every parameter is optional: `start_page` (default: where the previous scan stopped; later scans
+continue from there), `pages` per query (1 to 10) and `page_size` (1 to 100, default 50). GitHub
+allows ten searches a minute, so many pages leave less of the time budget for indexing; what is
+left waits for the next scan. `GITHUB_MAX_REPOSITORIES_PER_SCAN` still applies.
+
 Only files that match at least one query are indexed: each file path is checked against the
 `path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
 anchored at the root). With `GITHUB_SCAN_QUERIES=path:.claude/agents`, for example, only agents
 under `.claude/agents/` are indexed, not the repository's other skills and agents. Terms that a
 path cannot answer (free text, `language:`…) are ignored. When the queries change, the next scan
-re-indexes every repository it finds and removes items that no longer match, and repositories left
-with no items.
+removes items that no longer match, and repositories left with no items; the following scans
+re-index every repository as they find it.
 
 The same definition is often committed once per tool (`.claude/skills/x/SKILL.md`,
 `.cursor/skills/x/SKILL.md`, `.opencode/skills/x/SKILL.md`). Copies in the same repository with
@@ -85,15 +103,15 @@ Repositories whose head commit has not changed since the last scan are skipped, 
 Code search requires a GitHub token (`GITHUB_TOKEN`, no scopes needed). Run one scan with:
 
 ```bash
-cd backend && GITHUB_TOKEN=... uv run python -m app.scan          # --force re-indexes everything
+cd backend && GITHUB_TOKEN=... uv run python -m app.scan          # --force re-indexes unchanged repositories too
 # or, with Docker:
 GITHUB_TOKEN=... docker compose run --rm indexer
 ```
 
-For now the trigger is a cron job, for example every six hours:
+For now the trigger is a cron job, for example every two hours:
 
 ```cron
-0 */6 * * * cd /srv/skillverse && GITHUB_TOKEN=... docker compose run --rm indexer
+0 */2 * * * cd /srv/skillverse && GITHUB_TOKEN=... docker compose run --rm indexer
 ```
 
 ## Web API
@@ -199,7 +217,7 @@ docker run -p 8000:8000 -e MONGODB_URI=mongodb://... skillverse
 - `api`: the FastAPI app in `backend/` as a Python function, receiving every `/api/*` request.
 
 Both share one domain, so leave `VITE_API_BASE_URL` unset. Vercel has no long-running worker, so a
-[schedule](https://vercel.com/docs/schedules) calls `POST /api/v1/index-jobs` every six hours.
+[schedule](https://vercel.com/docs/schedules) calls `POST /api/v1/index-jobs` every two hours.
 That endpoint runs the same scan as `python -m app.scan` and only accepts
 `Authorization: Bearer <CRON_SECRET>`, which Vercel sends automatically. A function may run for at
 most 300 s on Hobby, so set `GITHUB_SCAN_TIME_BUDGET_SECONDS` below that: the scan then ends as
@@ -219,7 +237,7 @@ Environment variables (Project Settings → Environment Variables):
 | `GITHUB_SCAN_TIME_BUDGET_SECONDS` | recommended | `240` |
 | `GITHUB_MAX_BACKOFF_SECONDS` | recommended | `30` |
 | `GITHUB_SCAN_QUERIES` | no | `path:.claude/agents,filename:SKILL.md,path:.github/workflows extension:md` |
-| `GITHUB_SEARCH_MAX_PAGES` | no | `3` |
+| `GITHUB_SEARCH_MAX_PAGES` | no | `2` |
 | `GITHUB_MAX_REPOSITORIES_PER_SCAN` | no | `200` |
 | `GITHUB_MAX_FILE_BYTES` | no | `262144` |
 | `GITHUB_API_URL` | no | `https://api.github.com` |

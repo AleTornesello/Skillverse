@@ -23,7 +23,13 @@ from app.integrations.github.parsers import (
 )
 from app.integrations.github.query import QueryMatcher
 from app.models.catalog import CatalogItemDocument, ItemKind, RepositoryDocument
-from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.models.index_job import (
+    IndexJobDocument,
+    IndexJobStats,
+    IndexJobStatus,
+    ScanProgress,
+    SearchPosition,
+)
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import FileActivity, ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
@@ -31,9 +37,9 @@ from app.services.grouping import regroup
 
 logger = logging.getLogger(__name__)
 
-_SEARCH_PAGE_SIZE = 100
-# GitHub never returns more than 1,000 code search results (10 pages of 100).
-_SEARCH_MAX_PAGES = 10
+DEFAULT_SEARCH_PAGE_SIZE = 50
+# GitHub never returns more than 1,000 code search results.
+SEARCH_MAX_RESULTS = 1000
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,9 @@ class IndexerOptions:
     # function's time limit; the next run skips the repositories that did not change. `None`
     # means no limit.
     time_budget_seconds: float | None = None
+    search_page_size: int = DEFAULT_SEARCH_PAGE_SIZE
+    # Page every query starts at. `None` continues where the previous scan stopped.
+    search_start_page: int | None = None
 
 
 class _TimeBudgetExhaustedError(Exception):
@@ -62,6 +71,18 @@ class RepositoryResult:
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _add_up_to(limit: int, names: list[str | None], found: dict[str, None]) -> int | None:
+    """Add the names (`None` is skipped) to `found`. Returns the index of the first new one that
+    did not fit in `limit`, or `None` if they all did."""
+    for index, name in enumerate(names):
+        if name is None or name in found:
+            continue
+        if len(found) >= limit:
+            return index
+        found[name] = None
+    return None
 
 
 class IndexerService:
@@ -84,7 +105,8 @@ class IndexerService:
         self._matcher = QueryMatcher(options.queries)
 
     async def run(self, *, force: bool = False) -> IndexJobStatus:
-        """Run one scan: search GitHub, then (re)index every repository found."""
+        """Run one scan: finish what the previous one left, then search the next result pages of
+        every query and (re)index the repositories found there."""
         started_at = self._clock()
         stats = IndexJobStats()
         job_id = await self._jobs.create(
@@ -97,43 +119,41 @@ class IndexerService:
                 updated_at=started_at,
             )
         )
+        progress = await self._jobs.find_last_progress()
+        if self._options.search_start_page is not None:
+            # Set before anything can stop the scan, so the next one still starts there.
+            offset = (self._options.search_start_page - 1) * self._options.search_page_size
+            progress.positions = [
+                SearchPosition(query=query, offset=offset) for query in self._options.queries
+            ]
         status = IndexJobStatus.SUCCEEDED
         error: str | None = None
         try:
-            discovered = await self.discover_repositories()
-            stats.repositories_found = len(discovered)
             # Repositories whose items were stored without the repository (by scans cut short
-            # before it was saved first) come first, so their project pages come back.
-            orphans = await self._orphaned_repositories()
-            full_names = orphans + [name for name in discovered if name not in orphans]
-            for full_name in full_names:
-                if self._budget_exhausted(started_at):
-                    status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
-                    logger.warning("scan stopped by time budget")
-                    break
-                try:
-                    result = await self.index_repository(
-                        full_name, force=force, started_at=started_at
-                    )
-                except _TimeBudgetExhaustedError:
-                    status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
-                    logger.warning("scan stopped by time budget", extra={"repository": full_name})
-                    break
-                except GitHubRateLimitError:
-                    raise
-                except GitHubError as exc:
-                    stats.repositories_failed += 1
-                    logger.warning(
-                        "repository indexing failed",
-                        extra={"repository": full_name, "error": str(exc)},
-                    )
-                    continue
-                if result.unchanged:
-                    stats.repositories_unchanged += 1
-                else:
-                    stats.repositories_indexed += 1
-                stats.items_upserted += result.upserted
-                stats.items_removed += result.removed
+            # before it was saved first) come first, so their project pages come back; then those
+            # the previous scan found but did not get to.
+            progress.pending_repositories = list(
+                dict.fromkeys(await self._orphaned_repositories() + progress.pending_repositories)
+            )
+            done = set(progress.pending_repositories)
+            await self._index_pending(progress, stats, force=force, started_at=started_at)
+
+            if self._budget_exhausted(started_at):
+                raise _TimeBudgetExhaustedError
+            offsets = {entry.query: entry.offset for entry in progress.positions}
+            discovered = await self.discover_repositories(offsets)
+            stats.repositories_found = len(discovered)
+            progress.positions = [
+                SearchPosition(query=query, offset=offset) for query, offset in offsets.items()
+            ]
+            progress.pending_repositories = [name for name in discovered if name not in done]
+            await self._index_pending(progress, stats, force=force, started_at=started_at)
+        except _TimeBudgetExhaustedError:
+            status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
+            logger.warning(
+                "scan stopped by time budget",
+                extra={"pending": len(progress.pending_repositories)},
+            )
         except GitHubRateLimitError as exc:
             status, error = IndexJobStatus.PARTIAL, str(exc)
             logger.warning("scan stopped by rate limit", extra={"error": error})
@@ -145,10 +165,60 @@ class IndexerService:
             status = IndexJobStatus.PARTIAL
 
         await self._jobs.finish(
-            job_id, status=status, stats=stats, error=error, finished_at=self._clock()
+            job_id,
+            status=status,
+            stats=stats,
+            progress=progress,
+            error=error,
+            finished_at=self._clock(),
         )
         logger.info("scan finished", extra={"status": status.value, **stats.model_dump()})
         return status
+
+    async def _index_pending(
+        self,
+        progress: ScanProgress,
+        stats: IndexJobStats,
+        *,
+        force: bool,
+        started_at: datetime,
+    ) -> None:
+        """Index the pending repositories, removing each one once handled, so those left when the
+        time budget or the rate limit stops the scan are the ones the next scan starts with."""
+        pending = progress.pending_repositories
+        while pending:
+            if self._budget_exhausted(started_at):
+                raise _TimeBudgetExhaustedError
+            full_name = pending[0]
+            try:
+                result = await self.index_repository(full_name, force=force, started_at=started_at)
+            except (_TimeBudgetExhaustedError, GitHubRateLimitError):
+                if not (
+                    stats.repositories_indexed
+                    or stats.repositories_unchanged
+                    or stats.repositories_failed
+                ):
+                    # Too large even for a scan of its own: retrying it first every time would
+                    # keep the scans from ever moving on.
+                    pending.pop(0)
+                    logger.warning(
+                        "repository too large for one scan", extra={"repository": full_name}
+                    )
+                raise
+            except GitHubError as exc:
+                stats.repositories_failed += 1
+                logger.warning(
+                    "repository indexing failed",
+                    extra={"repository": full_name, "error": str(exc)},
+                )
+            else:
+                if result.unchanged:
+                    stats.repositories_unchanged += 1
+                else:
+                    stats.repositories_indexed += 1
+                stats.items_upserted += result.upserted
+                stats.items_removed += result.removed
+            pending.pop(0)
 
     async def prune_unmatched(self) -> int:
         """Delete items whose path no longer matches the queries (e.g. after they changed),
@@ -191,38 +261,59 @@ class IndexerService:
             return False
         return (self._clock() - started_at).total_seconds() >= budget
 
-    async def discover_repositories(self) -> list[str]:
+    async def discover_repositories(self, offsets: dict[str, int] | None = None) -> list[str]:
         """Public repositories matching any configured code search query, in discovery order.
+
+        Each query is read from its result number in `offsets` (the first, if absent), which is
+        updated to where the next scan should continue once every query has been searched.
 
         The repository cap is shared between the queries: each one may fill an equal part of
         what is left, so a query with many results (e.g. `filename:SKILL.md`) cannot crowd out
         the ones after it (e.g. agentic workflows). What a query leaves unused goes to the next.
         """
+        previous = offsets or {}
         found: dict[str, None] = {}
         queries = self._options.queries
+        continue_at = {query: previous.get(query, 0) for query in queries}
         for position, query in enumerate(queries):
             remaining = self._options.max_repositories - len(found)
             if remaining <= 0:
                 break
             share = max(1, remaining // (len(queries) - position))
-            await self._search_query(query, found, limit=len(found) + share)
-        return list(found)[: self._options.max_repositories]
+            continue_at[query] = await self._search_query(
+                query, found, offset=continue_at[query], limit=len(found) + share
+            )
+        if offsets is not None:
+            offsets.clear()
+            offsets.update(continue_at)
+        return list(found)
 
-    async def _search_query(self, query: str, found: dict[str, None], *, limit: int) -> None:
-        """Add the public repositories matching `query` to `found`, page by page, until it
-        holds `limit` repositories."""
-        max_pages = min(self._options.search_max_pages, _SEARCH_MAX_PAGES)
-        for page in range(1, max_pages + 1):
-            result = await self._github.search_code(query, page=page, per_page=_SEARCH_PAGE_SIZE)
-            for item in result.items:
-                if len(found) >= limit:
-                    return
-                if not item.repository.private:
-                    found.setdefault(item.repository.full_name, None)
-            if len(found) >= limit:
-                return
-            if page * _SEARCH_PAGE_SIZE >= result.total_count or not result.items:
-                return
+    async def _search_query(
+        self, query: str, found: dict[str, None], *, offset: int, limit: int
+    ) -> int:
+        """Add the public repositories matching `query` to `found`, page by page from the result
+        number `offset`, until it holds `limit` repositories or the scan's pages are read.
+        Returns the offset to continue at: 0 again after the last result."""
+        page_size = self._options.search_page_size
+        last_page = SEARCH_MAX_RESULTS // page_size
+        first_page = offset // page_size + 1
+        if first_page > last_page:
+            offset, first_page = 0, 1
+        for page in range(first_page, first_page + self._options.search_max_pages):
+            result = await self._github.search_code(query, page=page, per_page=page_size)
+            page_start = (page - 1) * page_size
+            # The first page may start with results the previous scan already read.
+            skipped = max(0, offset - page_start)
+            names = [
+                None if item.repository.private else item.repository.full_name
+                for item in result.items
+            ]
+            added = _add_up_to(limit, names[skipped:], found)
+            if added is not None:
+                return page_start + skipped + added
+            if not names or page >= last_page or page * page_size >= result.total_count:
+                return 0
+        return (first_page - 1 + self._options.search_max_pages) * page_size
 
     async def index_repository(
         self, full_name: str, *, force: bool = False, started_at: datetime | None = None

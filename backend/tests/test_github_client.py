@@ -186,3 +186,22 @@ async def test_client_without_token_sends_no_authorization() -> None:
     await http.aclose()
 
     assert "Authorization" not in route.calls.last.request.headers
+
+
+@respx.mock
+async def test_search_waits_for_its_own_quota_even_with_a_short_backoff(
+    sleep: RecordingSleep,
+) -> None:
+    exhausted = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1060"}
+    respx.get(f"{BASE}/search/code").mock(
+        return_value=httpx.Response(200, headers=exhausted, json={"total_count": 0, "items": []})
+    )
+    respx.get(f"{BASE}/repos/o/r").mock(return_value=httpx.Response(403, headers=exhausted))
+    http = GitHubClient.create_http_client(BASE, "test-token")
+    client = GitHubClient(http, max_backoff_seconds=30, sleep=sleep, clock=lambda: 1_000.0)
+
+    await client.search_code("q", page=1)
+
+    assert sleep.calls == [61.0]
+    with pytest.raises(GitHubRateLimitError):
+        await client.get_repository("o/r")

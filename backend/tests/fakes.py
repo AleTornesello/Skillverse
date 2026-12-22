@@ -23,7 +23,13 @@ from app.models.catalog import (
     Tool,
 )
 from app.models.favorites import FavoriteDocument
-from app.models.index_job import IndexJobDocument, IndexJobRead, IndexJobStats, IndexJobStatus
+from app.models.index_job import (
+    IndexJobDocument,
+    IndexJobRead,
+    IndexJobStats,
+    IndexJobStatus,
+    ScanProgress,
+)
 from app.models.stats import RepositoryStats
 from app.repositories.items import (
     CollectionStats,
@@ -385,11 +391,18 @@ class FakeIndexJobRepository:
         *,
         status: IndexJobStatus,
         stats: IndexJobStats,
+        progress: ScanProgress,
         error: str | None,
         finished_at: datetime,
     ) -> None:
         self.jobs[job_id] = self.jobs[job_id].model_copy(
-            update={"status": status, "stats": stats, "error": error, "finished_at": finished_at}
+            update={
+                "status": status,
+                "stats": stats,
+                "progress": progress,
+                "error": error,
+                "finished_at": finished_at,
+            }
         )
 
     async def find_last_finished(self, statuses: list[IndexJobStatus]) -> IndexJobRead | None:
@@ -398,6 +411,11 @@ class FakeIndexJobRepository:
             return None
         last = max(finished, key=lambda job: job.finished_at or _NO_DATE)
         return IndexJobRead.model_validate(last.model_dump())
+
+    async def find_last_progress(self) -> ScanProgress:
+        # The fake clock may stand still between scans, so the last one created wins.
+        finished = [job for job in self.jobs.values() if job.finished_at]
+        return finished[-1].progress.model_copy(deep=True) if finished else ScanProgress()
 
 
 class FakeUserRepository:

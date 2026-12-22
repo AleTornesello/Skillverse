@@ -1870,6 +1870,8 @@ export interface operations {
                 pages?: number | null;
                 /** @description Results per page. Default: 50 */
                 page_size?: number | null;
+                /** @description Indexes of the queries to search, from 0, in the order of `GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them */
+                queries?: number[] | null;
             };
             header?: {
                 authorization?: string | null;

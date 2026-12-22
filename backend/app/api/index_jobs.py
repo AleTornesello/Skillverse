@@ -20,7 +20,12 @@ from app.services.scan import SearchRange, run_scan
 router = APIRouter(prefix="/index-jobs", tags=["index-jobs"])
 
 
+def _invalid_query(name: str, message: str) -> RequestValidationError:
+    return RequestValidationError([{"type": "value_error", "loc": ("query", name), "msg": message}])
+
+
 def get_search_range(
+    settings: SettingsDep,
     start_page: Annotated[
         int | None,
         Query(
@@ -43,6 +48,15 @@ def get_search_range(
         int | None,
         Query(ge=1, le=100, description="Results per page. Default: 50"),
     ] = None,
+    queries: Annotated[
+        list[int] | None,
+        Query(
+            description=(
+                "Indexes of the queries to search, from 0, in the order of "
+                "`GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them"
+            ),
+        ),
+    ] = None,
 ) -> SearchRange:
     last_page = SEARCH_MAX_RESULTS // (page_size or DEFAULT_SEARCH_PAGE_SIZE)
     if start_page is not None and start_page > last_page:
@@ -50,10 +64,16 @@ def get_search_range(
             f"GitHub returns at most {SEARCH_MAX_RESULTS} results: with this page size, the "
             f"last page is {last_page}"
         )
-        raise RequestValidationError(
-            [{"type": "value_error", "loc": ("query", "start_page"), "msg": message}]
-        )
-    return SearchRange(start_page=start_page, pages=pages, page_size=page_size)
+        raise _invalid_query("start_page", message)
+    last_query = len(settings.github_scan_queries) - 1
+    if queries is not None and not all(0 <= index <= last_query for index in queries):
+        raise _invalid_query("queries", f"Each index must be between 0 and {last_query}")
+    return SearchRange(
+        start_page=start_page,
+        pages=pages,
+        page_size=page_size,
+        queries=None if queries is None else frozenset(queries),
+    )
 
 
 @router.post(

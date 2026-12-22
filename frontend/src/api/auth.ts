@@ -6,6 +6,7 @@ import type { components } from './schema'
 
 export type UserRead = components['schemas']['UserRead']
 export type UserCreate = components['schemas']['UserCreate']
+export type Permission = components['schemas']['Permission']
 export type LoginRequest = components['schemas']['LoginRequest']
 export type AuthProviderRead = components['schemas']['AuthProviderRead']
 export type AuthProvidersRead = components['schemas']['AuthProvidersRead']

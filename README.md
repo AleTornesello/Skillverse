@@ -96,10 +96,10 @@ cd backend && GITHUB_TOKEN=... uv run python -m app.scan          # --force re-i
 GITHUB_TOKEN=... docker compose run --rm indexer
 ```
 
-For now the trigger is a cron job, for example every six hours:
+For now the trigger is a cron job, for example every two hours:
 
 ```cron
-0 */6 * * * cd /srv/skillverse && GITHUB_TOKEN=... docker compose run --rm indexer
+0 */2 * * * cd /srv/skillverse && GITHUB_TOKEN=... docker compose run --rm indexer
 ```
 
 ## Web API
@@ -205,7 +205,7 @@ docker run -p 8000:8000 -e MONGODB_URI=mongodb://... skillverse
 - `api`: the FastAPI app in `backend/` as a Python function, receiving every `/api/*` request.
 
 Both share one domain, so leave `VITE_API_BASE_URL` unset. Vercel has no long-running worker, so a
-[schedule](https://vercel.com/docs/schedules) calls `POST /api/v1/index-jobs` every six hours.
+[schedule](https://vercel.com/docs/schedules) calls `POST /api/v1/index-jobs` every two hours.
 That endpoint runs the same scan as `python -m app.scan` and only accepts
 `Authorization: Bearer <CRON_SECRET>`, which Vercel sends automatically. A function may run for at
 most 300 s on Hobby, so set `GITHUB_SCAN_TIME_BUDGET_SECONDS` below that: the scan then ends as

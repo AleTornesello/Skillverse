@@ -487,10 +487,6 @@
   color: var(--color-text-muted);
 }
 
-.account-page__role {
-  margin-left: var(--space-2);
-}
-
 .account-page__who strong {
   color: var(--color-text);
 }

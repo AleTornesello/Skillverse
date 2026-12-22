@@ -20,21 +20,6 @@ describe('AccountPage', () => {
     expect(router.state.location.search).toBe('?next=%2Faccount')
   })
 
-  it.each([
-    ['admin', 1],
-    ['user', 0],
-  ] as const)('marks only admins with a badge (%s)', async (role, badges) => {
-    mockApi({
-      '/api/v1/auth/me': () => Response.json({ ...ADA, role }),
-      '/api/v1/favorites': () => page([]),
-    })
-
-    renderRoute('/account')
-
-    await screen.findByRole('heading', { name: 'Your account' })
-    expect(screen.queryAllByText('Admin')).toHaveLength(badges)
-  })
-
   it('deletes the account only after the username is typed', async () => {
     let deleted = false
     mockApi({

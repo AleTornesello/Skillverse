@@ -26,7 +26,13 @@ from app.models.catalog import (
     WorkflowDetails,
 )
 from app.models.favorites import FavoriteDocument
-from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus
+from app.models.index_job import (
+    IndexJobDocument,
+    IndexJobStats,
+    IndexJobStatus,
+    QueryPage,
+    ScanProgress,
+)
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemFilter, ItemRepository, ItemSort
@@ -358,6 +364,7 @@ async def test_last_finished_index_job_skips_failed_and_running(
             job_id,
             status=status,
             stats=IndexJobStats(),
+            progress=ScanProgress(),
             error=None,
             finished_at=started + timedelta(minutes=5),
         )
@@ -390,6 +397,40 @@ async def test_last_finished_index_job_skips_failed_and_running(
     assert last is not None
     assert last.status is IndexJobStatus.PARTIAL
     assert last.finished_at == NOW + timedelta(hours=2, minutes=5)
+
+
+async def test_last_scan_progress_round_trips(db: AsyncDatabase[MongoDocument]) -> None:
+    jobs = IndexJobRepository(db)
+    assert await jobs.find_last_progress() == ScanProgress()
+
+    # Finished before scans kept their progress.
+    await db["index_jobs"].insert_one({"status": "succeeded", "finished_at": NOW})
+    assert await jobs.find_last_progress() == ScanProgress()
+
+    progress = ScanProgress(
+        next_pages=[QueryPage(query="path:.claude/agents", page=3)],
+        pending_repositories=["acme/tools"],
+    )
+    running = IndexJobDocument(
+        status=IndexJobStatus.RUNNING,
+        queries=[],
+        stats=IndexJobStats(),
+        started_at=NOW,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+    job_id = await jobs.create(running)
+    await jobs.finish(
+        job_id,
+        status=IndexJobStatus.FAILED,
+        stats=IndexJobStats(),
+        progress=progress,
+        error="boom",
+        finished_at=NOW + timedelta(hours=1),
+    )
+    await jobs.create(running)
+
+    assert await jobs.find_last_progress() == progress
 
 
 async def test_workflow_details_round_trip(db: AsyncDatabase[MongoDocument]) -> None:

@@ -45,7 +45,8 @@ class Settings(BaseSettings):
         # GitHub Agentic Workflows: Markdown next to the compiled `.lock.yml` workflows.
         "path:.github/workflows extension:md",
     ]
-    github_search_max_pages: int = 3
+    # Result pages (of 50) each scan reads per query, continuing where the previous scan stopped.
+    github_search_max_pages: int = 2
     github_max_repositories_per_scan: int = 200
     github_max_file_bytes: int = 256 * 1024
     # Longest wait, in seconds, the scanner accepts when GitHub asks it to back off.

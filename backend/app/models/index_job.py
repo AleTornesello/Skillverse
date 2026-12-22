@@ -20,12 +20,28 @@ class IndexJobStats(BaseModel):
     items_removed: int = 0
 
 
+class QueryPage(BaseModel):
+    query: str
+    page: int
+
+
+class ScanProgress(BaseModel):
+    """Where a scan stopped, so the next one continues from there."""
+
+    # Search result page each query reads next. A list, as queries may hold characters that are
+    # special in Mongo field names (`.`, `$`).
+    next_pages: list[QueryPage] = []
+    # Repositories found but not indexed yet (the time budget or rate limit ran out).
+    pending_repositories: list[str] = []
+
+
 class IndexJobDocument(BaseModel):
     """Mongo shape of a document in the `index_jobs` collection (without `_id`)."""
 
     status: IndexJobStatus
     queries: list[str]
     stats: IndexJobStats
+    progress: ScanProgress = ScanProgress()
     error: str | None = None
     started_at: datetime
     finished_at: datetime | None = None

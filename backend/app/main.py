@@ -8,6 +8,7 @@ from pymongo.errors import PyMongoError
 
 from app.api.errors import register_exception_handlers
 from app.api.pages import create_pages_router
+from app.api.request_logging import RequestLoggingMiddleware
 from app.api.router import API_PREFIX, api_router
 from app.api.web import create_web_router
 from app.core.config import Settings, get_settings
@@ -67,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.oauth_providers = build_oauth_providers(settings)
     register_exception_handlers(app)
+    app.add_middleware(RequestLoggingMiddleware)
     app.include_router(api_router)
 
     # Page routes give link previews their meta tags; when the API serves the web app, they

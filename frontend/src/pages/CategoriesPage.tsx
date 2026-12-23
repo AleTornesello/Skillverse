@@ -4,6 +4,7 @@ import { useCategories, useItems } from '../api/catalog'
 import { BrowseHeader } from '../components/BrowseHeader'
 import { CardGridSkeleton } from '../components/CardGridSkeleton'
 import { CategoryGridSkeleton } from '../components/CategoryGridSkeleton'
+import { CategoryIcon } from '../components/CategoryIcon'
 import { ItemCard } from '../components/ItemCard'
 import { QueryState } from '../components/QueryState'
 import { BrowseToolbar } from '../features/browse/BrowseToolbar'
@@ -107,10 +108,13 @@ export function CategoriesPage() {
                   className="category-tile surface surface--interactive"
                   to={`/${PATH_BY_KIND[kind]}/categories/${encodeURIComponent(category.slug)}${linkQuery}`}
                 >
-                  <span className="category-tile__name">{category.name}</span>
-                  <span className="category-tile__count">
-                    {category.count} {filtered && 'matching '}
-                    {category.count === 1 ? labels.singular : labels.plural}
+                  <CategoryIcon slug={category.slug} />
+                  <span className="category-tile__text">
+                    <span className="category-tile__name">{category.name}</span>
+                    <span className="category-tile__count">
+                      {category.count} {filtered && 'matching '}
+                      {category.count === 1 ? labels.singular : labels.plural}
+                    </span>
                   </span>
                 </Link>
               </li>

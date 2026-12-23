@@ -14,8 +14,11 @@ export function CategoryGridSkeleton({ label, count = 12 }: Readonly<CategoryGri
         {Array.from({ length: count }, (_, index) => (
           <li key={index}>
             <div className="category-tile surface">
-              <Skeleton width={`${String(45 + ((index * 17) % 35))}%`} height="1.25rem" />
-              <Skeleton width="30%" height="0.875rem" />
+              <Skeleton width="2.75rem" height="2.75rem" className="skeleton--icon" />
+              <span className="category-tile__text">
+                <Skeleton width={`${String(55 + ((index * 17) % 35))}%`} height="1.25rem" />
+                <Skeleton width="40%" height="0.875rem" />
+              </span>
             </div>
           </li>
         ))}

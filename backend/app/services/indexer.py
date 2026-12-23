@@ -42,6 +42,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_SEARCH_PAGE_SIZE = 50
 # GitHub never returns more than 1,000 code search results.
 SEARCH_MAX_RESULTS = 1000
+# A repository that takes more GitHub calls than this and still hits the rate limit is given up. One
+# that hits it sooner only came when little of the quota was left, and is tried again.
+LARGE_REPOSITORY_REQUESTS = 1000
 
 
 @dataclass(frozen=True)
@@ -205,13 +208,19 @@ class IndexerService:
             if self._budget_exhausted(started_at):
                 raise _TimeBudgetExhaustedError
             full_name = pending[0]
+            requests_before = self._github.requests_sent
             try:
                 result = await self.index_repository(full_name, force=force, started_at=started_at)
-            except (_TimeBudgetExhaustedError, GitHubRateLimitError):
+            except (_TimeBudgetExhaustedError, GitHubRateLimitError) as exc:
+                requests = self._github.requests_sent - requests_before
                 if not (
                     stats.repositories_indexed
                     or stats.repositories_unchanged
                     or stats.repositories_failed
+                    or (
+                        isinstance(exc, GitHubRateLimitError)
+                        and requests <= LARGE_REPOSITORY_REQUESTS
+                    )
                 ):
                     # Too large even for a scan of its own: retrying it first every time would
                     # keep the scans from ever moving on.

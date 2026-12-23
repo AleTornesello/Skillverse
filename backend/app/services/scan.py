@@ -19,6 +19,10 @@ from app.repositories.items import ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, IndexerOptions, IndexerService
 
+# Half of the 900 calls a minute GitHub allows, so that a scan started by hand while the scheduled
+# one runs, or downloads, still fit.
+_MIN_REQUEST_INTERVAL_SECONDS = 60 / 450
+
 
 @dataclass(frozen=True)
 class SearchRange:
@@ -49,7 +53,12 @@ async def run_scan(
     )
     try:
         indexer = IndexerService(
-            github=GitHubClient(http, max_backoff_seconds=settings.github_max_backoff_seconds),
+            github=GitHubClient(
+                http,
+                max_backoff_seconds=settings.github_max_backoff_seconds,
+                reserve=settings.github_rate_limit_reserve,
+                min_request_interval=_MIN_REQUEST_INTERVAL_SECONDS,
+            ),
             items={kind: ItemRepository(db, kind) for kind in ItemKind},
             repositories=SourceRepositoryRepository(db),
             jobs=IndexJobRepository(db),

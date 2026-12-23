@@ -59,6 +59,19 @@ query's last result. GitHub returns at most 1,000 results per query, so a full p
 completed scans. When the time budget or the rate limit stops a scan, the next one first indexes the
 repositories that were left, then moves on. The position is stored in `index_jobs` (`progress`).
 
+Scans stay within [GitHub's rate
+limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api):
+
+| Limit | GitHub allows | What a scan does |
+|---|---|---|
+| Calls an hour, per token | 5,000 | stops when `GITHUB_RATE_LIMIT_RESERVE` (default 500) are left; downloads use the same token |
+| Code searches a minute | 10 | waits for the next minute once they are used up |
+| Calls a minute | 900 | makes 450 at most |
+| Calls at the same time | 100 | makes one at a time |
+
+When GitHub still refuses a call, the scan waits as long as GitHub asks (a minute, then two, if it
+does not say) or, if that is more than `GITHUB_MAX_BACKOFF_SECONDS`, ends as `partial`.
+
 One scan can read other results, without changing the configuration or deploying:
 
 ```bash
@@ -253,6 +266,7 @@ Environment variables (Project Settings → Environment Variables):
 | `CRON_SECRET` | yes, for scans | output of `openssl rand -hex 32` |
 | `GITHUB_SCAN_TIME_BUDGET_SECONDS` | recommended | `240` |
 | `GITHUB_MAX_BACKOFF_SECONDS` | recommended | `30` |
+| `GITHUB_RATE_LIMIT_RESERVE` | no | `500` |
 | `GITHUB_SCAN_QUERIES` | no | `path:.claude/agents,filename:SKILL.md,path:.github/workflows extension:md` |
 | `GITHUB_SEARCH_MAX_PAGES` | no | `2` |
 | `GITHUB_MAX_REPOSITORIES_PER_SCAN` | no | `200` |

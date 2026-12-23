@@ -147,13 +147,18 @@ async def test_long_rate_limit_stops_instead_of_waiting(
 @respx.mock
 async def test_exhausted_quota_waits_for_reset(github: GitHubClient, sleep: RecordingSleep) -> None:
     respx.get(f"{BASE}/repos/o/r/git/trees/abc").mock(
-        return_value=httpx.Response(
-            200,
-            json={"sha": "abc", "tree": []},
-            headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1030"},
-        )
+        side_effect=[
+            httpx.Response(
+                200,
+                json={"sha": "abc", "tree": []},
+                headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1030"},
+            ),
+            httpx.Response(200, json={"sha": "abc", "tree": []}),
+        ]
     )
 
+    await github.get_tree("o/r", "abc")
+    assert sleep.calls == []  # The last call's answer is not held back.
     await github.get_tree("o/r", "abc")
 
     assert sleep.calls == [31.0]
@@ -201,7 +206,109 @@ async def test_search_waits_for_its_own_quota_even_with_a_short_backoff(
     client = GitHubClient(http, max_backoff_seconds=30, sleep=sleep, clock=lambda: 1_000.0)
 
     await client.search_code("q", page=1)
+    await client.search_code("q", page=2)
 
     assert sleep.calls == [61.0]
     with pytest.raises(GitHubRateLimitError):
         await client.get_repository("o/r")
+
+
+def _repository(remaining: int, reset: int = 5000) -> httpx.Response:
+    return httpx.Response(
+        200,
+        headers={"X-RateLimit-Remaining": str(remaining), "X-RateLimit-Reset": str(reset)},
+        json={
+            "full_name": "o/r",
+            "name": "r",
+            "private": False,
+            "owner": {"login": "o"},
+            "html_url": "https://github.com/o/r",
+            "default_branch": "main",
+        },
+    )
+
+
+@respx.mock
+async def test_calls_stop_at_the_reserve(sleep: RecordingSleep) -> None:
+    route = respx.get(f"{BASE}/repos/o/r").mock(side_effect=[_repository(501), _repository(500)])
+    search = respx.get(f"{BASE}/search/code").mock(
+        return_value=httpx.Response(
+            200,
+            headers={"X-RateLimit-Remaining": "9", "X-RateLimit-Reset": "1060"},
+            json={"total_count": 0, "items": []},
+        )
+    )
+    http = GitHubClient.create_http_client(BASE, "test-token")
+    client = GitHubClient(http, reserve=500, sleep=sleep, clock=lambda: 1_000.0)
+
+    await client.get_repository("o/r")
+    await client.get_repository("o/r")
+    with pytest.raises(GitHubRateLimitError, match="500 calls left, 500 kept in reserve"):
+        await client.get_repository("o/r")
+
+    assert route.call_count == client.requests_sent == 2
+    # The reserve is of the hourly quota: code search has its own, of ten calls.
+    await client.search_code("q", page=1)
+    await client.search_code("q", page=2)
+    assert search.call_count == 2
+    assert sleep.calls == []
+
+
+@respx.mock
+async def test_calls_go_on_once_the_quota_was_reset(sleep: RecordingSleep) -> None:
+    now = 1_000.0
+    respx.get(f"{BASE}/repos/o/r").mock(side_effect=[_repository(0), _repository(4999)])
+    http = GitHubClient.create_http_client(BASE, "test-token")
+    client = GitHubClient(http, sleep=sleep, clock=lambda: now)
+
+    await client.get_repository("o/r")
+    now = 5_000.0
+    await client.get_repository("o/r")
+
+    assert sleep.calls == []
+
+
+@respx.mock
+async def test_secondary_limit_without_headers_backs_off_longer_each_time(
+    sleep: RecordingSleep,
+) -> None:
+    limited = httpx.Response(
+        403,
+        headers={"X-RateLimit-Remaining": "4000", "X-RateLimit-Reset": "5000"},
+        json={"message": "You have exceeded a secondary rate limit."},
+    )
+    route = respx.get(f"{BASE}/repos/o/r").mock(return_value=limited)
+    http = GitHubClient.create_http_client(BASE, "test-token")
+    client = GitHubClient(http, max_backoff_seconds=300, sleep=sleep, clock=lambda: 1_000.0)
+
+    with pytest.raises(GitHubRateLimitError):
+        await client.get_repository("o/r")
+
+    assert sleep.calls == [60.0, 120.0]
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_calls_are_spaced_out() -> None:
+    now = 1_000.0
+    starts: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    def answer(_: httpx.Request) -> httpx.Response:
+        nonlocal now
+        starts.append(now)
+        now += 0.25 if len(starts) < 3 else 2.0
+        return _repository(4000)
+
+    respx.get(f"{BASE}/repos/o/r").mock(side_effect=answer)
+    http = GitHubClient.create_http_client(BASE, "test-token")
+    client = GitHubClient(http, min_request_interval=1.0, sleep=sleep, clock=lambda: now)
+
+    for _ in range(4):
+        await client.get_repository("o/r")
+
+    # The third call took longer than the interval, so the fourth did not wait.
+    assert starts == [1_000.0, 1_001.0, 1_002.0, 1_004.0]

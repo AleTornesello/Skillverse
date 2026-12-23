@@ -65,11 +65,25 @@ class QueryTrace(BaseModel):
     finished_at: datetime | None = None
 
 
+class SearchParams(BaseModel):
+    """Which search results a scan was asked to read, with the defaults filled in."""
+
+    # Indexes in `GITHUB_SCAN_QUERIES` at the time of the scan. `None`: every query.
+    queries: list[int] | None
+    # Counted in pages of `page_size`. `None`: each query continued where the last scan stopped.
+    start_page: int | None
+    # Most pages to read per query.
+    pages: int
+    page_size: int
+
+
 class IndexJobDocument(BaseModel):
     """Mongo shape of a document in the `index_jobs` collection (without `_id`)."""
 
     status: IndexJobStatus
     queries: list[str]
+    # `None` for scans older than this field.
+    search_params: SearchParams | None = None
     stats: IndexJobStats
     progress: ScanProgress = ScanProgress()
     # One per query, in search order. Empty for scans older than the traces.
@@ -86,6 +100,8 @@ class IndexJobDetailRead(BaseModel):
 
     id: str
     status: IndexJobStatus
+    # `None` for scans stored before their parameters were kept.
+    search_params: SearchParams | None
     stats: IndexJobStats
     # Repositories found but left for the next scan.
     repositories_pending: int

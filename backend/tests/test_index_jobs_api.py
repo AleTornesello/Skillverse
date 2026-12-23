@@ -18,6 +18,7 @@ from app.models.index_job import (
     QueryTrace,
     QueryTraceStatus,
     ScanProgress,
+    SearchParams,
 )
 from app.services.index_jobs import IndexJobService
 from app.services.scan import SearchRange
@@ -271,6 +272,7 @@ async def test_admins_list_every_index_job_newest_first(
     failed = job(IndexJobStatus.FAILED, 1).model_copy(
         update={
             "error": "boom",
+            "search_params": SearchParams(queries=[1], start_page=3, pages=4, page_size=100),
             "stats": IndexJobStats(repositories_found=4, repositories_indexed=1),
             "query_traces": [
                 QueryTrace(query="filename:SKILL.md", status=QueryTraceStatus.FAILED, error="boom")
@@ -295,6 +297,7 @@ async def test_admins_list_every_index_job_newest_first(
     assert body["items"][2] == {
         "id": "1",
         "status": "failed",
+        "search_params": {"queries": [1], "start_page": 3, "pages": 4, "page_size": 100},
         "stats": IndexJobStats(repositories_found=4, repositories_indexed=1).model_dump(),
         "repositories_pending": 2,
         "query_traces": [

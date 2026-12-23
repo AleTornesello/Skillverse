@@ -25,6 +25,7 @@ def _detail(document: MongoDocument) -> IndexJobDetailRead:
     return IndexJobDetailRead(
         id=str(document["_id"]),
         status=document["status"],
+        search_params=document.get("search_params"),
         stats=document["stats"],
         repositories_pending=len(pending),
         query_traces=document.get("query_traces") or [],

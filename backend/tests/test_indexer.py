@@ -1297,3 +1297,71 @@ async def test_scan_records_its_search_parameters(world: World) -> None:
         SearchParams(queries=None, start_page=None, pages=2, page_size=50),
         SearchParams(queries=[0, 2], start_page=3, pages=4, page_size=100),
     ]
+
+
+class RecordingJobs(FakeIndexJobRepository):
+    """Keeps every state of the query traces a scan saved, as the admin page may read them."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.created: list[list[QueryTrace]] = []
+        self.saved: list[list[QueryTraceStatus]] = []
+
+    async def create(self, document: Any) -> str:
+        self.created.append([trace.model_copy() for trace in document.query_traces])
+        return await super().create(document)
+
+    async def save_query_traces(self, job_id: str, traces: list[QueryTrace]) -> None:
+        self.saved.append([trace.status for trace in traces])
+        await super().save_query_traces(job_id, traces)
+
+
+@respx.mock
+async def test_query_traces_are_saved_as_the_scan_goes(world: World) -> None:
+    world.jobs = RecordingJobs()
+    mock_search_by_query({"q": ["a/1"]})
+    mock_missing_repositories()
+
+    await world.indexer(queries=["q"]).run()
+
+    assert [trace.status for trace in world.jobs.created[0]] == [QueryTraceStatus.PENDING]
+    assert world.jobs.saved[0] == [QueryTraceStatus.RUNNING]
+    assert world.jobs.saved[-1] == [QueryTraceStatus.SUCCEEDED]
+
+
+def _stop_scan_inside(world: World, full_name: str, offset: list[int]) -> None:
+    """The scan runs out of time while it reads the first file of `full_name`."""
+    files = {"skills/a/SKILL.md": SKILL, "skills/b/SKILL.md": SKILL.replace("pdf", "b")}
+    mock_repository(full_name, "sha1", files)
+
+    def spend_the_budget(_: httpx.Request) -> httpx.Response:
+        offset[0] = 1000
+        return httpx.Response(200, text=SKILL)
+
+    respx.get(f"{BASE}/repos/{full_name}/contents/skills/a/SKILL.md").mock(
+        side_effect=spend_the_budget
+    )
+
+
+@respx.mock
+@pytest.mark.parametrize("earlier", ["indexed", "unchanged"])
+async def test_repository_that_ran_out_of_time_is_retried_after_other_progress(
+    world: World, earlier: str
+) -> None:
+    results = {"q": ["a/1"]}
+    mock_search_by_query(results)
+    mock_repository("a/1", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    if earlier == "unchanged":
+        await world.indexer(queries=["q"]).run()
+    results["q"] = ["a/1", "a/2"]
+    offset = [0]
+    _stop_scan_inside(world, "a/2", offset)
+
+    def clock() -> datetime:
+        return NOW + timedelta(seconds=offset[0])
+
+    status = await world.indexer(clock=clock, queries=["q"], time_budget_seconds=100).run()
+
+    assert status is IndexJobStatus.PARTIAL
+    job = world.jobs.jobs["2" if earlier == "unchanged" else "1"]
+    assert job.progress.pending_repositories == ["a/2"]

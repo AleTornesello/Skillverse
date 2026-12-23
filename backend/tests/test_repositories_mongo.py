@@ -459,6 +459,27 @@ async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocumen
     assert [j.id for j in (await jobs.list_newest(skip=2, limit=2))[0]] == [ids[0]]
 
 
+async def test_running_index_jobs_are_found_by_their_start(
+    db: AsyncDatabase[MongoDocument],
+) -> None:
+    jobs = IndexJobRepository(db)
+    assert not await jobs.has_running_since(NOW)
+    for status, hours in [(IndexJobStatus.RUNNING, 1), (IndexJobStatus.SUCCEEDED, 2)]:
+        await jobs.create(
+            IndexJobDocument(
+                status=status,
+                queries=[],
+                stats=IndexJobStats(),
+                started_at=NOW + timedelta(hours=hours),
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+
+    assert await jobs.has_running_since(NOW)
+    assert not await jobs.has_running_since(NOW + timedelta(hours=1))
+
+
 async def test_last_scan_progress_round_trips(db: AsyncDatabase[MongoDocument]) -> None:
     jobs = IndexJobRepository(db)
     assert await jobs.find_last_progress() == ScanProgress()

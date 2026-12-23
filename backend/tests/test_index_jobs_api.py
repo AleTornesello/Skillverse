@@ -337,3 +337,115 @@ def test_listing_index_jobs_validates_the_page(jobs_client: TestClient) -> None:
     sign_in(jobs_client, Role.ADMIN)
 
     assert jobs_client.get("/api/v1/index-jobs?page_size=101").status_code == 422
+
+
+@pytest.fixture
+def admin_client(settings: Settings, jobs: FakeIndexJobRepository) -> Iterator[TestClient]:
+    """An admin on a site that can scan GitHub, without a secret for scheduled scans."""
+    configured = settings.model_copy(update={"github_token": SecretStr("token")})
+    app = create_app(configured)
+    app.dependency_overrides[get_index_job_service] = lambda: IndexJobService(
+        jobs  # type: ignore[arg-type]
+    )
+    with TestClient(app) as test_client:
+        sign_in(test_client, Role.ADMIN)
+        yield test_client
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("", SearchRange()),
+        (
+            "?start_page=3&pages=4&page_size=100&queries=0&queries=2",
+            SearchRange(3, 4, 100, frozenset({0, 2})),
+        ),
+    ],
+)
+def test_admins_start_a_scan(
+    admin_client: TestClient, scan: ScanSpy, query: str, expected: SearchRange
+) -> None:
+    response = admin_client.post(f"/api/v1/index-jobs/manual{query}")
+
+    assert response.status_code == 202
+    assert response.json() == {"status": "running"}
+    assert scan.calls == [False]
+    assert scan.searches == [expected]
+
+
+@pytest.mark.parametrize(
+    "query", ["start_page=0", "start_page=21", "pages=11", "page_size=101", "queries=3"]
+)
+def test_starting_a_scan_validates_the_range(
+    admin_client: TestClient, scan: ScanSpy, query: str
+) -> None:
+    response = admin_client.post(f"/api/v1/index-jobs/manual?{query}")
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert scan.calls == []
+
+
+async def test_a_scan_does_not_start_while_another_one_runs(
+    admin_client: TestClient, jobs: FakeIndexJobRepository, scan: ScanSpy
+) -> None:
+    running = job(IndexJobStatus.RUNNING, None)
+    # Killed by the host long ago: it never finished, but does not run either.
+    await jobs.create(running.model_copy(update={"started_at": datetime.now(UTC) - timedelta(1)}))
+    assert admin_client.post("/api/v1/index-jobs/manual").status_code == 202
+
+    await jobs.create(running.model_copy(update={"started_at": datetime.now(UTC)}))
+    response = admin_client.post("/api/v1/index-jobs/manual")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "scan_running"
+    assert len(scan.calls) == 1
+
+
+def test_starting_a_scan_without_github_token_is_unavailable(
+    jobs_client: TestClient, scan: ScanSpy
+) -> None:
+    sign_in(jobs_client, Role.ADMIN)
+
+    response = jobs_client.post("/api/v1/index-jobs/manual")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "scan_not_configured"
+    assert scan.calls == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("POST", "/api/v1/index-jobs/manual"), ("GET", "/api/v1/index-jobs/options")],
+)
+def test_only_admins_start_scans(
+    cron_client: TestClient, scan: ScanSpy, method: str, path: str
+) -> None:
+    # The secret of the scheduled scans does not replace an account.
+    assert cron_client.request(method, path, headers=AUTH).status_code == 401
+
+    sign_in(cron_client, Role.USER)
+    response = cron_client.request(method, path)
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+    assert scan.calls == []
+
+
+def test_scan_options_list_the_queries_and_limits(admin_client: TestClient) -> None:
+    response = admin_client.get("/api/v1/index-jobs/options")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "queries": [
+            "path:.claude/agents",
+            "filename:SKILL.md",
+            "path:.github/workflows extension:md",
+        ],
+        "default_pages": 2,
+        "max_pages": 10,
+        "default_page_size": 50,
+        "max_page_size": 100,
+        "max_results": 1000,
+    }

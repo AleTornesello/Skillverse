@@ -425,6 +425,12 @@ class FakeIndexJobRepository:
             }
         )
 
+    async def has_running_since(self, since: datetime) -> bool:
+        return any(
+            job.status is IndexJobStatus.RUNNING and job.started_at > since
+            for job in self.jobs.values()
+        )
+
     async def find_last_finished(self, statuses: list[IndexJobStatus]) -> IndexJobRead | None:
         finished = [job for job in self.jobs.values() if job.status in statuses and job.finished_at]
         if not finished:

@@ -15,6 +15,8 @@ class Permission(StrEnum):
     ACCOUNT_DELETE = "account:delete"
     # Every scan with its counts and errors. The date of the last one is public.
     INDEX_JOBS_READ = "index-jobs:read"
+    # Start a scan by hand. It spends the GitHub rate limit shared with the scheduled ones.
+    INDEX_JOBS_RUN = "index-jobs:run"
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

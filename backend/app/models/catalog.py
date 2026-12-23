@@ -210,10 +210,19 @@ class RepositoryRead(RepositoryFields):
     indexed_at: datetime
 
 
+class SubcategoryRead(BaseModel):
+    slug: str
+    name: str
+    count: int = Field(ge=0)
+
+
 class CategoryRead(BaseModel):
     slug: str
     name: str
     count: int = Field(ge=0)
+    # Largest first, with `general` (items that fit no other one) last. Empty when the category
+    # is not divided.
+    subcategories: list[SubcategoryRead]
 
 
 class Page[T](BaseModel):

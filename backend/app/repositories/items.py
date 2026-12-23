@@ -50,6 +50,8 @@ class ItemSort(StrEnum):
 @dataclass(frozen=True)
 class ItemFilter:
     category: str | None = None
+    # Slugs repeat across categories, so it only makes sense together with `category`.
+    subcategory: str | None = None
     model_family: ModelFamily | None = None
     repo_full_name: str | None = None
     # An owner (`acme`) or a full name (`acme/tools`), matched case-insensitively like GitHub.
@@ -68,6 +70,8 @@ class ItemFilter:
         query: MongoDocument = {"is_primary": True}
         if self.category is not None:
             query["category"] = self.category
+        if self.subcategory is not None:
+            query["subcategory"] = self.subcategory
         if self.model_family is not None:
             query["model_families"] = self.model_family.value
         if self.repo_full_name is not None:
@@ -111,6 +115,14 @@ class FileActivity:
 
     blob_sha: str | None
     last_commit_at: datetime | None
+
+
+@dataclass(frozen=True)
+class CategoryCount:
+    slug: str
+    count: int
+    # Items per sub-category slug; empty when the category is not divided.
+    subcategories: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -282,11 +294,19 @@ class ItemRepository:
 
     async def category_counts(
         self, item_filter: ItemFilter, *, skip: int, limit: int
-    ) -> tuple[list[tuple[str, int]], int]:
-        """Categories holding at least one item that matches the filter, with how many."""
+    ) -> tuple[list[CategoryCount], int]:
+        """Categories holding at least one item that matches the filter, with how many in all
+        and in each sub-category."""
         pipeline: list[MongoDocument] = [
             {"$match": item_filter.to_query()},
-            {"$group": {"_id": "$category", "count": {"$sum": 1}}},
+            _group_count({"category": "$category", "subcategory": "$subcategory"}),
+            {
+                "$group": {
+                    "_id": "$_id.category",
+                    "count": {"$sum": "$count"},
+                    "subcategories": {"$push": {"slug": "$_id.subcategory", "count": "$count"}},
+                }
+            },
             {"$sort": {"_id": 1}},
             {
                 "$facet": {
@@ -299,7 +319,19 @@ class ItemRepository:
         results = await cursor.to_list()
         facet = results[0] if results else {"items": [], "total": []}
         total = facet["total"][0]["value"] if facet["total"] else 0
-        return [(str(row["_id"]), int(row["count"])) for row in facet["items"]], total
+        categories = [
+            CategoryCount(
+                slug=str(row["_id"]),
+                count=int(row["count"]),
+                subcategories={
+                    str(sub["slug"]): int(sub["count"])
+                    for sub in row["subcategories"]
+                    if sub.get("slug")
+                },
+            )
+            for row in facet["items"]
+        ]
+        return categories, total
 
     async def stats(self, updated_since: list[datetime]) -> CollectionStats:
         """Totals of the listed items, in one pass over them."""

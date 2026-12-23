@@ -39,6 +39,10 @@ def create_items_router(kind: ItemKind) -> APIRouter:
         item_filter: ItemFilterDep,
         favorites_of: FavoritesOfDep,
         category: Annotated[str | None, Query(max_length=100)] = None,
+        subcategory: Annotated[
+            str | None,
+            Query(max_length=100, description="A sub-category of `category`, by slug"),
+        ] = None,
         sort: ItemListSort = ItemListSort.NAME,
         per_repo: Annotated[
             int | None,
@@ -55,7 +59,7 @@ def create_items_router(kind: ItemKind) -> APIRouter:
     ) -> Page[CatalogItemSummary]:
         return await service.list_items(
             kind,
-            replace(item_filter, category=category),
+            replace(item_filter, category=category, subcategory=subcategory),
             sort=ItemSort(sort.value),
             page=pagination.page,
             page_size=pagination.page_size,

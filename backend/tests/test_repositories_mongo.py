@@ -39,7 +39,7 @@ from app.models.index_job import (
 )
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
-from app.repositories.items import ItemFilter, ItemRepository, ItemSort
+from app.repositories.items import CategoryCount, ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
@@ -151,13 +151,22 @@ async def test_find_spreads_items_across_repositories(db: AsyncDatabase[MongoDoc
 
 async def test_category_counts_and_stale_removal(db: AsyncDatabase[MongoDocument]) -> None:
     repo = ItemRepository(db, ItemKind.SKILL)
-    await repo.upsert(doc("a", "qa"))
-    await repo.upsert(doc("b", "qa"))
+    await repo.upsert(doc("a", "qa").model_copy(update={"subcategory": "e2e"}))
+    await repo.upsert(doc("b", "qa").model_copy(update={"subcategory": "general"}))
     await repo.upsert(doc("c", "docs", sha="old"))
+    # Stored before sub-categories existed.
+    await db["skills"].update_one({"name": "c"}, {"$unset": {"subcategory": ""}})
 
     rows, total = await repo.category_counts(ItemFilter(), skip=0, limit=10)
-    assert rows == [("docs", 1), ("qa", 2)]
+    assert rows == [
+        CategoryCount(slug="docs", count=1, subcategories={}),
+        CategoryCount(slug="qa", count=2, subcategories={"e2e": 1, "general": 1}),
+    ]
     assert total == 2
+
+    general = ItemFilter(category="qa", subcategory="general")
+    items, found = await repo.find(general, sort=ItemSort.STARS_DESC, skip=0, limit=10)
+    assert ([i.name for i in items], found) == (["b"], 1)
 
     assert await repo.delete_stale("acme/tools", "sha1") == 1
     assert await repo.count_for_repository("acme/tools") == 2
@@ -186,7 +195,7 @@ async def test_find_filters_by_repository_and_activity(db: AsyncDatabase[MongoDo
     assert await names(ItemFilter(), ItemSort.UPDATED) == ["a", "b", "c"]
 
     rows, _ = await repo.category_counts(ItemFilter(repository="acme"), skip=0, limit=10)
-    assert rows == [("qa", 2)]
+    assert [(row.slug, row.count) for row in rows] == [("qa", 2)]
 
     assert await repo.set_repo_stars("acme/tools", 120) == 1
     assert await repo.set_repo_stars("acme/tools", 120) == 0
@@ -783,7 +792,7 @@ async def test_find_and_get_many_by_item_ids(db: AsyncDatabase[MongoDocument]) -
     none, total = await repo.find(ItemFilter(item_ids=()), sort=ItemSort.NAME, skip=0, limit=10)
     assert (none, total) == ([], 0)
     counts, _ = await repo.category_counts(ItemFilter(item_ids=(ids["beta"],)), skip=0, limit=10)
-    assert counts == [("qa", 1)]
+    assert [(row.slug, row.count) for row in counts] == [("qa", 1)]
 
     found = await repo.get_many([ids["beta"], "000000000000000000000000", "bad"])
     assert list(found) == [ids["beta"]]

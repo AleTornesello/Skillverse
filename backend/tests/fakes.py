@@ -5,6 +5,7 @@ are covered against MongoDB in `test_repositories_mongo.py`.
 """
 
 import re
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
@@ -35,6 +36,7 @@ from app.models.index_job import (
 )
 from app.models.stats import RepositoryStats
 from app.repositories.items import (
+    CategoryCount,
     CollectionStats,
     FileActivity,
     ItemFilter,
@@ -61,6 +63,7 @@ def _matches(f: ItemFilter, doc: CatalogItemDocument, item_id: str) -> bool:
         doc.is_primary
         and (f.item_ids is None or item_id in f.item_ids)
         and (f.category is None or doc.category == f.category)
+        and (f.subcategory is None or doc.subcategory == f.subcategory)
         and (f.model_family is None or f.model_family in doc.model_families)
         and (f.repo_full_name is None or doc.repo_full_name == f.repo_full_name)
         and (not f.repository or _in_repository(f.repository, doc.repo_full_name))
@@ -139,12 +142,19 @@ class FakeItemRepository:
 
     async def category_counts(
         self, item_filter: ItemFilter, *, skip: int, limit: int
-    ) -> tuple[list[tuple[str, int]], int]:
-        counts: dict[str, int] = {}
+    ) -> tuple[list[CategoryCount], int]:
+        counts: dict[str, Counter[str | None]] = {}
         for item_id, doc in self.documents.items():
             if _matches(item_filter, doc, item_id):
-                counts[doc.category] = counts.get(doc.category, 0) + 1
-        rows = sorted(counts.items())
+                counts.setdefault(doc.category, Counter())[doc.subcategory] += 1
+        rows = [
+            CategoryCount(
+                slug=slug,
+                count=subcategories.total(),
+                subcategories={sub: n for sub, n in subcategories.items() if sub is not None},
+            )
+            for slug, subcategories in sorted(counts.items())
+        ]
         return rows[skip : skip + limit], len(rows)
 
     async def stats(self, updated_since: list[datetime]) -> CollectionStats:

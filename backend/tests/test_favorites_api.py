@@ -267,7 +267,7 @@ def test_category_counts_filtered_to_favorites(api: TestClient, world: World) ->
 
     body = api.get("/api/v1/categories", params={"kind": "agent", "favorites": "true"}).json()
 
-    assert body["items"] == [{"slug": "qa", "name": "QA", "count": 2}]
+    assert [(c["slug"], c["count"]) for c in body["items"]] == [("qa", 2)]
 
 
 @pytest.mark.parametrize(

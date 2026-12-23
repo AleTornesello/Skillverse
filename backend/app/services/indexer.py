@@ -27,6 +27,7 @@ from app.models.index_job import (
     IndexJobDocument,
     IndexJobStats,
     IndexJobStatus,
+    QueryTrace,
     ScanProgress,
     SearchPosition,
 )
@@ -34,6 +35,7 @@ from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import FileActivity, ItemRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.services.grouping import regroup
+from app.services.query_traces import QueryTracer
 
 logger = logging.getLogger(__name__)
 
@@ -115,11 +117,17 @@ class IndexerService:
         every query and (re)index the repositories found there."""
         started_at = self._clock()
         stats = IndexJobStats()
+        tracer = QueryTracer(
+            self._search_queries,
+            clock=self._clock,
+            save=lambda traces: self._jobs.save_query_traces(job_id, traces),
+        )
         job_id = await self._jobs.create(
             IndexJobDocument(
                 status=IndexJobStatus.RUNNING,
                 queries=self._search_queries,
                 stats=stats,
+                query_traces=tracer.traces,
                 started_at=started_at,
                 created_at=started_at,
                 updated_at=started_at,
@@ -147,7 +155,7 @@ class IndexerService:
             if self._budget_exhausted(started_at):
                 raise _TimeBudgetExhaustedError
             offsets = {entry.query: entry.offset for entry in progress.positions}
-            discovered = await self.discover_repositories(offsets)
+            discovered = await self.discover_repositories(offsets, tracer)
             stats.repositories_found = len(discovered)
             progress.positions = [
                 SearchPosition(query=query, offset=offset) for query, offset in offsets.items()
@@ -166,6 +174,7 @@ class IndexerService:
         except GitHubError as exc:
             status, error = IndexJobStatus.FAILED, str(exc)
             logger.error("scan failed", extra={"error": error})
+        await tracer.skip_rest(error)
         stats.items_removed += await self.prune_unmatched()
         if status is IndexJobStatus.SUCCEEDED and stats.repositories_failed:
             status = IndexJobStatus.PARTIAL
@@ -267,7 +276,9 @@ class IndexerService:
             return False
         return (self._clock() - started_at).total_seconds() >= budget
 
-    async def discover_repositories(self, offsets: dict[str, int] | None = None) -> list[str]:
+    async def discover_repositories(
+        self, offsets: dict[str, int] | None = None, tracer: QueryTracer | None = None
+    ) -> list[str]:
         """Public repositories matching any of the scan's code search queries, in discovery order.
 
         Each query is read from its result number in `offsets` (the first, if absent), which is
@@ -279,35 +290,41 @@ class IndexerService:
         the ones after it (e.g. agentic workflows). What a query leaves unused goes to the next.
         """
         previous = offsets or {}
+        tracer = tracer or QueryTracer(self._search_queries, clock=self._clock)
         found: dict[str, None] = {}
         queries = self._search_queries
         continue_at = {query: previous.get(query, 0) for query in self._options.queries}
         for position, query in enumerate(queries):
             remaining = self._options.max_repositories - len(found)
             if remaining <= 0:
+                await tracer.skip_rest("repository limit reached")
                 break
             share = max(1, remaining // (len(queries) - position))
-            continue_at[query] = await self._search_query(
-                query, found, offset=continue_at[query], limit=len(found) + share
-            )
+            async with tracer.follow(position) as trace:
+                continue_at[query] = await self._search_query(
+                    trace, found, offset=continue_at[query], limit=len(found) + share
+                )
         if offsets is not None:
             offsets.clear()
             offsets.update(continue_at)
         return list(found)
 
     async def _search_query(
-        self, query: str, found: dict[str, None], *, offset: int, limit: int
+        self, trace: QueryTrace, found: dict[str, None], *, offset: int, limit: int
     ) -> int:
-        """Add the public repositories matching `query` to `found`, page by page from the result
-        number `offset`, until it holds `limit` repositories or the scan's pages are read.
+        """Add the public repositories matching the trace's query to `found`, page by page from the
+        result number `offset`, until it holds `limit` repositories or the scan's pages are read.
         Returns the offset to continue at: 0 again after the last result."""
         page_size = self._options.search_page_size
         last_page = SEARCH_MAX_RESULTS // page_size
         first_page = offset // page_size + 1
         if first_page > last_page:
             offset, first_page = 0, 1
+        trace.first_page = first_page
         for page in range(first_page, first_page + self._options.search_max_pages):
-            result = await self._github.search_code(query, page=page, per_page=page_size)
+            result = await self._github.search_code(trace.query, page=page, per_page=page_size)
+            trace.pages_read += 1
+            trace.total_results = result.total_count
             page_start = (page - 1) * page_size
             # The first page may start with results the previous scan already read.
             skipped = max(0, offset - page_start)
@@ -315,7 +332,9 @@ class IndexerService:
                 None if item.repository.private else item.repository.full_name
                 for item in result.items
             ]
+            known = len(found)
             added = _add_up_to(limit, names[skipped:], found)
+            trace.repositories_found += len(found) - known
             if added is not None:
                 return page_start + skipped + added
             if not names or page >= last_page or page * page_size >= result.total_count:

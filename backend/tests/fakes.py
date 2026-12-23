@@ -30,6 +30,7 @@ from app.models.index_job import (
     IndexJobRead,
     IndexJobStats,
     IndexJobStatus,
+    QueryTrace,
     ScanProgress,
 )
 from app.models.stats import RepositoryStats
@@ -387,6 +388,11 @@ class FakeIndexJobRepository:
         self.jobs[job_id] = document
         return job_id
 
+    async def save_query_traces(self, job_id: str, traces: list[QueryTrace]) -> None:
+        # Copied, as Mongo would: later changes only count once saved.
+        copies = [trace.model_copy() for trace in traces]
+        self.jobs[job_id] = self.jobs[job_id].model_copy(update={"query_traces": copies})
+
     async def finish(
         self,
         job_id: str,
@@ -420,7 +426,16 @@ class FakeIndexJobRepository:
             IndexJobDetailRead(
                 id=job_id,
                 repositories_pending=len(job.progress.pending_repositories),
-                **job.model_dump(include={"status", "stats", "error", "started_at", "finished_at"}),
+                **job.model_dump(
+                    include={
+                        "status",
+                        "stats",
+                        "query_traces",
+                        "error",
+                        "started_at",
+                        "finished_at",
+                    }
+                ),
             )
             for job_id, job in newest
         ]

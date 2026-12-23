@@ -36,6 +36,35 @@ class ScanProgress(BaseModel):
     pending_repositories: list[str] = []
 
 
+class QueryTraceStatus(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    # Stopped by GitHub's rate limit; the next scan searches the same results again.
+    PARTIAL = "partial"
+    FAILED = "failed"
+    # Never started: the scan ended, or had enough repositories, before its turn.
+    SKIPPED = "skipped"
+
+
+class QueryTrace(BaseModel):
+    """What one search query of a scan did."""
+
+    query: str
+    status: QueryTraceStatus = QueryTraceStatus.PENDING
+    # First result page read, and how many were read from there.
+    first_page: int | None = None
+    pages_read: int = 0
+    # Results GitHub has for the query in all; it only serves the first 1,000.
+    total_results: int | None = None
+    # Repositories no earlier query of the scan had found.
+    repositories_found: int = 0
+    # Why it failed, stopped early or was skipped.
+    error: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
 class IndexJobDocument(BaseModel):
     """Mongo shape of a document in the `index_jobs` collection (without `_id`)."""
 
@@ -43,6 +72,8 @@ class IndexJobDocument(BaseModel):
     queries: list[str]
     stats: IndexJobStats
     progress: ScanProgress = ScanProgress()
+    # One per query, in search order. Empty for scans older than the traces.
+    query_traces: list[QueryTrace] = []
     error: str | None = None
     started_at: datetime
     finished_at: datetime | None = None
@@ -58,6 +89,8 @@ class IndexJobDetailRead(BaseModel):
     stats: IndexJobStats
     # Repositories found but left for the next scan.
     repositories_pending: int
+    # One per query, in search order. Empty for scans older than the traces.
+    query_traces: list[QueryTrace]
     # Why the scan failed or stopped early.
     error: str | None
     started_at: datetime

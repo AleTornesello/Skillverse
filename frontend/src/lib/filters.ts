@@ -34,6 +34,8 @@ export const MAX_PER_REPO = 100
 /** What the user searched and filtered by: the state behind the browsing pages' URL. */
 export interface BrowseFilters {
   q?: string
+  /** Slug of a sub-category; only used within a category. */
+  sub?: string
   model?: ModelFamily
   /** GitHub owner (`acme`) or repository (`acme/tools`). */
   repo?: string
@@ -59,6 +61,9 @@ export function isValidRepository(value: string) {
   return REPOSITORY_PATTERN.test(value)
 }
 
+/** Slug of a sub-category, as the API names them. */
+const SLUG_PATTERN = /^[a-z0-9-]{1,100}$/
+
 /** A whole number from `min` to `max`, or `undefined`. */
 export function parseCount(value: string | null, min: number, max = Number.MAX_SAFE_INTEGER) {
   // Stryker disable next-line ConditionalExpression: the pattern rejects null too ("null"); the check is for the type
@@ -70,8 +75,10 @@ export function parseCount(value: string | null, min: number, max = Number.MAX_S
 export function parseFilters(params: URLSearchParams): BrowseFilters {
   const q = params.get('q')?.trim()
   const repo = params.get('repo')?.trim()
+  const sub = params.get('sub')
   return {
     q: q || undefined,
+    sub: sub && SLUG_PATTERN.test(sub) ? sub : undefined,
     model: parseModelFamily(params.get('model')),
     repo: repo && isValidRepository(repo) ? repo : undefined,
     updated: pick(UPDATED_OPTIONS, params.get('updated')),
@@ -86,6 +93,7 @@ export function parseFilters(params: URLSearchParams): BrowseFilters {
 export function filtersToParams(filters: BrowseFilters, page = 1): URLSearchParams {
   const params = new URLSearchParams()
   if (filters.q) params.set('q', filters.q)
+  if (filters.sub) params.set('sub', filters.sub)
   if (filters.model) params.set('model', filters.model)
   if (filters.repo) params.set('repo', filters.repo)
   if (filters.updated) params.set('updated', filters.updated)

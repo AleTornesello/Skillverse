@@ -9,6 +9,7 @@ export type ItemKind = Schemas['ItemKind']
 export type ModelFamily = Schemas['ModelFamily']
 export type Tool = Schemas['Tool']
 export type CategoryRead = Schemas['CategoryRead']
+export type SubcategoryRead = Schemas['SubcategoryRead']
 export type CatalogItemSummary = Schemas['CatalogItemSummary']
 export type CatalogItemRead = Schemas['CatalogItemRead']
 export type ItemVariant = Schemas['ItemVariant']
@@ -85,6 +86,8 @@ export type ItemSort = Schemas['ItemListSort']
 export interface ItemListParams extends ItemQueryFilters {
   kind: ItemKind
   category?: string
+  /** Slug of a sub-category of `category`. */
+  subcategory?: string
   sort?: ItemSort
   page: number
   pageSize: number
@@ -97,6 +100,7 @@ export interface ItemListParams extends ItemQueryFilters {
 export function useItems({
   kind,
   category,
+  subcategory,
   sort,
   page,
   pageSize,
@@ -105,11 +109,12 @@ export function useItems({
   ...filters
 }: ItemListParams) {
   return useQuery({
-    queryKey: ['items', kind, { category, sort, page, pageSize, perRepo, ...filters }],
+    queryKey: ['items', kind, { category, subcategory, sort, page, pageSize, perRepo, ...filters }],
     queryFn: ({ signal }) =>
       apiGet<ItemPage>(
         `/api/v1/${PLURAL[kind]}${query({
           category,
+          subcategory,
           ...filterParams(filters),
           sort,
           page,

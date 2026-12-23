@@ -89,6 +89,10 @@ Repeat it to pick several: `?queries=0&queries=2`. With the default queries, 0 i
 `path:.claude/agents`, 1 is `filename:SKILL.md` and 2 is `path:.github/workflows extension:md`. The
 other queries keep their items and their position.
 
+Admins can start the same kind of scan, with the same parameters, from the **Start a scan** form at
+`/admin/index-jobs`. It needs `GITHUB_TOKEN` but not `CRON_SECRET`. The API answers at once and the
+scan runs in the background; it is refused while another scan runs.
+
 Only files that match at least one query are indexed: each file path is checked against the
 `path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
 anchored at the root). With `GITHUB_SCAN_QUERIES=path:.claude/agents`, for example, only agents
@@ -153,6 +157,8 @@ For now the trigger is a cron job, for example every two hours:
 | `GET /api/v1/auth/providers` | Configured social sign-in providers (Google) |
 | `GET /api/v1/auth/oauth/{provider}/authorize?next=/path` | Starts a social sign-in (the browser navigates here) |
 | `GET /api/v1/index-jobs` | Every scan with its status, counts, error and the trace of each query, newest first (admins only) |
+| `GET /api/v1/index-jobs/options` | Queries, defaults and limits to start a scan with (admins only) |
+| `POST /api/v1/index-jobs/manual` | Starts a scan in the background: `start_page`, `pages`, `page_size`, `queries` (admins only) |
 | `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, weekly catalog growth, most starred and largest repositories (cached for 5 minutes) |
 
 ## Accounts and sign-in
@@ -174,7 +180,7 @@ user-only actions that will come later.
   `CurrentUserDep` gives the user or `None` where sign-in only changes the answer. In the web app,
   wrap a route's element in `<RequireAuth>` to send anonymous visitors to `/login`.
 - **Roles**: every account is a `user`; an operator can make it an `admin`, who also sees every
-  index job at `/admin/index-jobs` (linked in the account menu). The role and its permissions are in
+  index job, and starts scans, at `/admin/index-jobs` (linked in the account menu). The role and its permissions are in
   `GET /api/v1/auth/me`. To change a role (it applies at once, no new sign-in needed), run this
   against the site's database:
 

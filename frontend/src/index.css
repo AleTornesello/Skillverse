@@ -259,6 +259,79 @@
 
 /* ---------- Admin ---------- */
 
+.start-scan {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+}
+
+.start-scan__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.start-scan form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.start-scan__queries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-sm);
+}
+
+.start-scan__queries legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--color-text-muted);
+}
+
+.start-scan__queries code {
+  overflow-wrap: anywhere;
+}
+
+.start-scan__pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-6);
+}
+
+.start-scan__pagination .field {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.start-scan__pagination .input {
+  width: 9rem;
+}
+
+.start-scan__hint {
+  font-size: var(--text-xs);
+}
+
+.start-scan__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.start-scan__actions p {
+  margin: 0;
+}
+
+.start-scan__actions .state--error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+}
+
 .index-jobs {
   overflow-x: auto;
   padding: var(--space-2) var(--space-4);

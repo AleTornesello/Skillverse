@@ -216,8 +216,8 @@ class FakeItemRepository:
             )
         return len(changed)
 
-    async def list_names(self) -> list[tuple[str, str, str]]:
-        return [(i, d.name, d.category) for i, d in self.documents.items()]
+    async def list_names(self) -> list[tuple[str, str, str, str | None]]:
+        return [(i, d.name, d.category, d.subcategory) for i, d in self.documents.items()]
 
     async def set_repo_stars(self, repo_full_name: str, stars: int) -> int:
         changed = 0
@@ -227,11 +227,13 @@ class FakeItemRepository:
                 changed += 1
         return changed
 
-    async def set_category(self, item_ids: list[str], category: str) -> int:
+    async def set_category(
+        self, item_ids: list[str], category: str, subcategory: str | None
+    ) -> int:
         changed = [i for i in item_ids if i in self.documents]
         for item_id in changed:
             self.documents[item_id] = self.documents[item_id].model_copy(
-                update={"category": category}
+                update={"category": category, "subcategory": subcategory}
             )
         return len(changed)
 

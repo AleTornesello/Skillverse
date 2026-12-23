@@ -115,6 +115,8 @@ class CatalogItemFields(BaseModel):
     name: str
     description: str
     category: str
+    # Slug within the category; `None` in categories that are not divided.
+    subcategory: str | None = None
     tags: list[str]
     tool: Tool
     model_family: ModelFamily

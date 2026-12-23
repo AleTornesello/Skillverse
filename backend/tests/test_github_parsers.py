@@ -137,6 +137,7 @@ def test_parse_agent_definition() -> None:
     assert fields.description == "Finds bugs in pull requests."
     # From the name, not from the `category:` frontmatter key.
     assert fields.category == "debugging"
+    assert fields.subcategory == "errors-fixes"
     assert fields.frontmatter["category"] == "Bug Hunting"
     assert fields.tags == ["review", "security"]
     assert fields.model == "sonnet"
@@ -172,6 +173,7 @@ def test_unclear_name_is_uncategorized() -> None:
 
     assert fields is not None
     assert fields.category == UNCATEGORIZED
+    assert fields.subcategory is None
 
 
 def test_long_values_are_capped() -> None:

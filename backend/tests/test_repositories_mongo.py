@@ -201,11 +201,14 @@ async def test_list_names_and_set_category(db: AsyncDatabase[MongoDocument]) -> 
     await repo.upsert(doc("b", "qa"))
 
     names = await repo.list_names()
-    assert sorted((name, category) for _, name, category in names) == [("a", "qa"), ("b", "qa")]
+    assert sorted(row[1:] for row in names) == [("a", "qa", None), ("b", "qa", None)]
 
-    a_id = next(item_id for item_id, name, _ in names if name == "a")
-    assert await repo.set_category([a_id, "not-an-object-id"], "testing") == 1
-    assert sorted(category for _, _, category in await repo.list_names()) == ["qa", "testing"]
+    a_id = next(item_id for item_id, name, *_ in names if name == "a")
+    assert await repo.set_category([a_id, "not-an-object-id"], "testing", "e2e") == 1
+    assert sorted(row[1:] for row in await repo.list_names()) == [
+        ("a", "testing", "e2e"),
+        ("b", "qa", None),
+    ]
 
 
 async def test_list_paths_and_delete_many(db: AsyncDatabase[MongoDocument]) -> None:

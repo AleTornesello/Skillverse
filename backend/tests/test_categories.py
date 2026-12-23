@@ -188,8 +188,13 @@ async def test_refresh_recategorizes_stored_items_by_name() -> None:
 
     await refresh_categories(repos)
 
-    by_name = {doc.name: doc.category for doc in skills.documents.values()}
-    assert by_name == {"pdf": "productivity", "atlas": UNCATEGORIZED, "tdd": "testing"}
+    by_name = {doc.name: (doc.category, doc.subcategory) for doc in skills.documents.values()}
+    assert by_name == {
+        "pdf": ("productivity", "pdfs-documents"),
+        "atlas": (UNCATEGORIZED, None),
+        # Already in the right category, but stored before sub-categories existed.
+        "tdd": ("testing", "unit-tests-tdd"),
+    }
 
 
 def _category(slug: str) -> Category:

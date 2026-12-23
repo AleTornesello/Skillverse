@@ -24,12 +24,9 @@ async def _apply_migrations(db: AsyncDatabase[MongoDocument]) -> None:
     # A failed migration is logged and retried on the next start, but must not take the
     # read-only catalog offline: every migration is idempotent and safe to re-run.
     try:
-        report = await apply_pending_migrations(db)
+        await apply_pending_migrations(db)
     except (MigrationError, PyMongoError):
         logger.exception("migrations failed; serving with the current data")
-        return
-    if report.applied:
-        logger.info("migrations applied", extra={"migrations": report.applied})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -38,6 +35,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Again: `fastapi run` imports the app before uvicorn sets up its own loggers, whose access
+        # log holds the visitors' IP addresses and full URLs.
+        configure_logging(settings.log_level)
         client = create_client(settings)
         app.state.mongo_client = client
         app.state.db = get_database(client, settings)
@@ -45,7 +45,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await ensure_indexes(app.state.db)
             if settings.run_migrations_on_startup:
                 await _apply_migrations(app.state.db)
-            logger.info("application started")
+            logger.info(
+                "application started",
+                extra={
+                    "serves_web_app": settings.web_dist_dir is not None,
+                    "oauth_providers": sorted(app.state.oauth_providers),
+                    "scans_enabled": bool(settings.github_token and settings.cron_secret),
+                },
+            )
             yield
         finally:
             await client.close()

@@ -119,6 +119,19 @@ class IndexJobRunRead(BaseModel):
     status: IndexJobStatus
 
 
+class ScanOptionsRead(BaseModel):
+    """What can be chosen when starting a scan, with the defaults and limits."""
+
+    # Search queries (`GITHUB_SCAN_QUERIES`). A scan picks them by their index in this list.
+    queries: list[str]
+    default_pages: int
+    max_pages: int
+    default_page_size: int
+    max_page_size: int
+    # GitHub returns no more results per query, so `start_page` * `page_size` stays within it.
+    max_results: int
+
+
 class IndexJobRead(BaseModel):
     """A finished scan, as shown to visitors (e.g. "last scan" in the web app)."""
 

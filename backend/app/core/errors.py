@@ -55,6 +55,12 @@ class ConflictError(DomainError):
     code = "conflict"
 
 
+class ScanRunningError(ConflictError):
+    """Another scan has not finished yet."""
+
+    code = "scan_running"
+
+
 class UsernameTakenError(ConflictError):
     code = "username_taken"
 

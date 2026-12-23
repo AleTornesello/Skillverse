@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { UserRead } from '../api/auth'
-import type { IndexJobDetailRead, QueryTrace } from '../api/indexJobs'
+import type { IndexJobDetailRead, QueryTrace, ScanOptions } from '../api/indexJobs'
 import { mockApi, page } from '../test/mockApi'
 import { renderRoute } from '../test/renderWithProviders'
 import { ADA } from './LoginPage.test'
@@ -211,5 +211,96 @@ describe('IndexJobsPage', () => {
     fireEvent.click(await screen.findByLabelText('Account: ada'))
 
     expect(screen.queryAllByRole('link', { name: 'Index jobs' })).toHaveLength(links)
+  })
+})
+
+describe('Starting a scan', () => {
+  const OPTIONS: ScanOptions = {
+    queries: ['path:.claude/agents', 'filename:SKILL.md', 'extension:md'],
+    default_pages: 2,
+    max_pages: 10,
+    default_page_size: 50,
+    max_page_size: 100,
+    max_results: 1000,
+  }
+  const RUNNER: UserRead = { ...ADMIN, permissions: [...ADMIN.permissions, 'index-jobs:run'] }
+  const asRunner = {
+    '/api/v1/auth/me': () => Response.json(RUNNER),
+    '/api/v1/index-jobs': () => page([JOB]),
+    '/api/v1/index-jobs/options': () => Response.json(OPTIONS),
+  }
+  const accepted = () => Response.json({ status: 'running' }, { status: 202 })
+  const startButton = () => screen.findByRole('button', { name: 'Start scan' })
+  const started = (requested: URL[]) =>
+    requested.filter((url) => url.pathname === '/api/v1/index-jobs/manual').map((url) => url.search)
+
+  it('keeps the defaults when nothing is filled in', async () => {
+    const requested = mockApi({ ...asRunner, '/api/v1/index-jobs/manual': accepted })
+
+    renderRoute('/admin/index-jobs')
+    fireEvent.click(await startButton())
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Scan started')
+    expect(started(requested)).toEqual([''])
+  })
+
+  it('sends the queries and pages chosen, then reloads the list', async () => {
+    const requested = mockApi({ ...asRunner, '/api/v1/index-jobs/manual': accepted })
+
+    renderRoute('/admin/index-jobs')
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'filename:SKILL.md' }))
+    const fill = (label: string, value: string) => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    }
+    fill('Pages per query', '4')
+    fill('Results per page', '100')
+    // GitHub stops at 1,000 results.
+    expect(screen.getByLabelText('Start page')).toHaveAttribute('max', '10')
+    fill('Start page', '3')
+    const lists = () => requested.filter((url) => url.pathname === '/api/v1/index-jobs').length
+    const before = lists()
+    fireEvent.click(await startButton())
+
+    expect(await screen.findByRole('status')).toBeInTheDocument()
+    expect(started(requested)).toEqual(['?queries=0&queries=2&start_page=3&pages=4&page_size=100'])
+    await waitFor(() => {
+      expect(lists()).toBeGreaterThan(before)
+    })
+  })
+
+  it('needs at least one query', async () => {
+    mockApi(asRunner)
+
+    renderRoute('/admin/index-jobs')
+    const button = await startButton()
+    screen.getAllByRole('checkbox').forEach((checkbox) => fireEvent.click(checkbox))
+
+    expect(button).toBeDisabled()
+    expect(screen.getByText('Pick at least one query.')).toBeInTheDocument()
+  })
+
+  it('says why a scan did not start', async () => {
+    mockApi({
+      ...asRunner,
+      '/api/v1/index-jobs/manual': () =>
+        Response.json(
+          { error: { code: 'scan_running', message: 'A scan is already running.' } },
+          { status: 409 },
+        ),
+    })
+
+    renderRoute('/admin/index-jobs')
+    fireEvent.click(await startButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A scan is already running.')
+  })
+
+  it('is hidden without the permission', async () => {
+    mockApi({ ...asRunner, ...asAdmin })
+
+    renderRoute('/admin/index-jobs')
+
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Start a scan' })).not.toBeInTheDocument()
   })
 })

@@ -73,6 +73,14 @@ class IndexJobRepository:
             },
         )
 
+    async def has_running_since(self, since: datetime) -> bool:
+        """Whether a job started after `since` has not finished."""
+        document = await self._collection.find_one(
+            {"started_at": {"$gt": since}, "status": IndexJobStatus.RUNNING.value},
+            projection={"_id": True},
+        )
+        return document is not None
+
     async def find_last_finished(self, statuses: list[IndexJobStatus]) -> IndexJobRead | None:
         """The most recently finished job whose status is one of `statuses`."""
         document = await self._collection.find_one(

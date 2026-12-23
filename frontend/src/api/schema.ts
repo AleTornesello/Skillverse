@@ -289,6 +289,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/index-jobs/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start one GitHub scan (admins only)
+         * @description Answers at once; the scan runs in the background. Follow it in the list of index jobs.
+         */
+        post: operations["start_index_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/index-jobs/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get what can be chosen when starting a scan (admins only) */
+        get: operations["get_scan_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/index-jobs/latest": {
         parameters: {
             query?: never;
@@ -922,7 +959,7 @@ export interface components {
          * @description An action that needs an account, named `<resource>:<action>`.
          * @enum {string}
          */
-        Permission: "favorites:manage" | "account:delete" | "index-jobs:read";
+        Permission: "favorites:manage" | "account:delete" | "index-jobs:read" | "index-jobs:run";
         /** PlatformStatsRead */
         PlatformStatsRead: {
             /** Items Total */
@@ -1053,6 +1090,24 @@ export interface components {
          * @enum {string}
          */
         Role: "user" | "admin";
+        /**
+         * ScanOptionsRead
+         * @description What can be chosen when starting a scan, with the defaults and limits.
+         */
+        ScanOptionsRead: {
+            /** Queries */
+            queries: string[];
+            /** Default Pages */
+            default_pages: number;
+            /** Max Pages */
+            max_pages: number;
+            /** Default Page Size */
+            default_page_size: number;
+            /** Max Page Size */
+            max_page_size: number;
+            /** Max Results */
+            max_results: number;
+        };
         /**
          * SearchParams
          * @description Which search results a scan was asked to read, with the defaults filled in.
@@ -1988,6 +2043,118 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_index_job: {
+        parameters: {
+            query?: {
+                /** @description Search result page every query starts at, counted in pages of `page_size`. Later scans continue from there. Default: where the previous scan stopped */
+                start_page?: number | null;
+                /** @description Result pages to read per query. Default: `GITHUB_SEARCH_MAX_PAGES` */
+                pages?: number | null;
+                /** @description Results per page. Default: 50 */
+                page_size?: number | null;
+                /** @description Indexes of the queries to search, from 0, in the order of `GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them */
+                queries?: number[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexJobRunRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_scan_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanOptionsRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,7 +9,7 @@ import respx
 
 from app.integrations.github.client import GitHubClient
 from app.models.catalog import ItemKind, ModelFamily, Tool
-from app.models.index_job import IndexJobStatus, QueryTrace, QueryTraceStatus
+from app.models.index_job import IndexJobStatus, QueryTrace, QueryTraceStatus, SearchParams
 from app.repositories.items import ItemFilter, ItemSort
 from app.services import indexer as indexer_module
 from app.services.indexer import IndexerOptions, IndexerService
@@ -1278,3 +1278,22 @@ async def test_only_the_searched_queries_are_traced(world: World) -> None:
     await world.indexer(queries=["q1", "q2"], search_queries=["q2"]).run()
 
     assert [trace.query for trace in traces_of(world)] == ["q2"]
+
+
+@respx.mock
+async def test_scan_records_its_search_parameters(world: World) -> None:
+    mock_search_by_query({"q0": [], "q1": [], "q2": []})
+
+    await world.indexer(queries=["q0", "q1", "q2"], search_max_pages=2).run()
+    await world.indexer(
+        queries=["q0", "q1", "q2"],
+        search_queries=["q0", "q2"],
+        search_start_page=3,
+        search_max_pages=4,
+        search_page_size=100,
+    ).run()
+
+    assert [job.search_params for job in world.jobs.jobs.values()] == [
+        SearchParams(queries=None, start_page=None, pages=2, page_size=50),
+        SearchParams(queries=[0, 2], start_page=3, pages=4, page_size=100),
+    ]

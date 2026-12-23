@@ -429,6 +429,7 @@ class FakeIndexJobRepository:
                 **job.model_dump(
                     include={
                         "status",
+                        "search_params",
                         "stats",
                         "query_traces",
                         "error",

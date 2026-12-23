@@ -29,6 +29,7 @@ from app.models.index_job import (
     IndexJobStatus,
     QueryTrace,
     ScanProgress,
+    SearchParams,
     SearchPosition,
 )
 from app.repositories.index_jobs import IndexJobRepository
@@ -129,6 +130,7 @@ class IndexerService:
             IndexJobDocument(
                 status=IndexJobStatus.RUNNING,
                 queries=self._search_queries,
+                search_params=self._search_params(),
                 stats=stats,
                 query_traces=tracer.traces,
                 started_at=started_at,
@@ -192,6 +194,21 @@ class IndexerService:
         )
         logger.info("scan finished", extra={"status": status.value, **stats.model_dump()})
         return status
+
+    def _search_params(self) -> SearchParams:
+        options = self._options
+        return SearchParams(
+            queries=None
+            if options.search_queries is None
+            else [
+                index
+                for index, query in enumerate(options.queries)
+                if query in options.search_queries
+            ],
+            start_page=options.search_start_page,
+            pages=options.search_max_pages,
+            page_size=options.search_page_size,
+        )
 
     async def _index_pending(
         self,

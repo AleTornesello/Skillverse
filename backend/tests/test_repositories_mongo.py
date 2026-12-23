@@ -34,6 +34,7 @@ from app.models.index_job import (
     QueryTrace,
     QueryTraceStatus,
     ScanProgress,
+    SearchParams,
     SearchPosition,
 )
 from app.repositories.favorites import FavoriteRepository
@@ -405,11 +406,13 @@ async def test_last_finished_index_job_skips_failed_and_running(
 async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocument]) -> None:
     jobs = IndexJobRepository(db)
     assert await jobs.list_newest(skip=0, limit=10) == ([], 0)
+    params = SearchParams(queries=[0], start_page=None, pages=2, page_size=50)
     ids = [
         await jobs.create(
             IndexJobDocument(
                 status=IndexJobStatus.RUNNING,
                 queries=["filename:SKILL.md"],
+                search_params=params,
                 stats=IndexJobStats(repositories_found=hours),
                 progress=ScanProgress(pending_repositories=["acme/tools"] * hours),
                 started_at=NOW + timedelta(hours=hours),
@@ -419,9 +422,10 @@ async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocumen
         )
         for hours in range(3)
     ]
-    # Stored before scans kept their progress and traces.
+    # Stored before scans kept their progress, traces and parameters.
     await db["index_jobs"].update_many(
-        {"stats.repositories_found": 1}, {"$unset": {"progress": 1, "query_traces": 1}}
+        {"stats.repositories_found": 1},
+        {"$unset": {"progress": 1, "query_traces": 1, "search_params": 1}},
     )
     trace = QueryTrace(
         query="path:.github/workflows extension:md",
@@ -436,6 +440,7 @@ async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocumen
     assert [j.id for j in listed] == [ids[2], ids[1]]
     assert [j.repositories_pending for j in listed] == [2, 0]
     assert [j.query_traces for j in listed] == [[trace], []]
+    assert [j.search_params for j in listed] == [params, None]
     assert listed[0].stats.repositories_found == 2
     assert listed[0].started_at == NOW + timedelta(hours=2)
     assert listed[0].finished_at is None

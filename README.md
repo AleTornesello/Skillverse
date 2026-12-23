@@ -5,7 +5,7 @@ repositories.
 
 - `backend/`: Python 3.12 + FastAPI, backed by MongoDB. It has two blocks:
   - the **GitHub scanner** (`app/scan.py`, `app/services/indexer.py`, `app/integrations/github/`),
-    a job triggered by cron that finds and indexes skills, agents and agentic workflows;
+    a job started by hand that finds and indexes skills, agents and agentic workflows;
   - the **web API** (`app/api/`), read-only endpoints used by the web app.
 - `frontend/`: React + TypeScript web app built with Vite.
 
@@ -135,7 +135,8 @@ cd backend && GITHUB_TOKEN=... uv run python -m app.scan          # --force re-i
 GITHUB_TOKEN=... docker compose run --rm indexer
 ```
 
-For now the trigger is a cron job, for example every two hours:
+Scans never start on their own. To repeat them on your own server, add a cron job, for example every
+two hours:
 
 ```cron
 0 */2 * * * cd /srv/skillverse && GITHUB_TOKEN=... docker compose run --rm indexer
@@ -257,12 +258,12 @@ docker run -p 8000:8000 -e MONGODB_URI=mongodb://... skillverse
   client-side routes;
 - `api`: the FastAPI app in `backend/` as a Python function, receiving every `/api/*` request.
 
-Both share one domain, so leave `VITE_API_BASE_URL` unset. Vercel has no long-running worker, so a
-[schedule](https://vercel.com/docs/schedules) calls `POST /api/v1/index-jobs` every two hours.
-That endpoint runs the same scan as `python -m app.scan` and only accepts
-`Authorization: Bearer <CRON_SECRET>`, which Vercel sends automatically. A function may run for at
-most 300 s on Hobby, so set `GITHUB_SCAN_TIME_BUDGET_SECONDS` below that: the scan then ends as
-`partial` and the next run continues, skipping repositories that did not change.
+Both share one domain, so leave `VITE_API_BASE_URL` unset. No scan is scheduled: start one from the
+**Start a scan** form at `/admin/index-jobs`, or call `POST /api/v1/index-jobs` with
+`Authorization: Bearer <CRON_SECRET>`. Both run the same scan as `python -m app.scan`. A function
+may run for at most 300 s on Hobby, so set `GITHUB_SCAN_TIME_BUDGET_SECONDS` below that: the scan
+then ends as `partial` and the next one you start continues, skipping repositories that did not
+change.
 
 MongoDB must be reachable from Vercel (e.g. MongoDB Atlas with network access open to
 `0.0.0.0/0`, since Vercel functions have no fixed IPs).
@@ -274,7 +275,7 @@ Environment variables (Project Settings → Environment Variables):
 | `MONGODB_URI` | yes | `mongodb+srv://user:pass@cluster0.abcde.mongodb.net/?retryWrites=true&w=majority` |
 | `MONGODB_DB_NAME` | yes (defaults to `skillverse`) | `skillverse` |
 | `GITHUB_TOKEN` | yes, for scans | `github_pat_...` (no scopes needed) |
-| `CRON_SECRET` | yes, for scans | output of `openssl rand -hex 32` |
+| `CRON_SECRET` | only to start scans with `curl` | output of `openssl rand -hex 32` |
 | `GITHUB_SCAN_TIME_BUDGET_SECONDS` | recommended | `240` |
 | `GITHUB_MAX_BACKOFF_SECONDS` | recommended | `30` |
 | `GITHUB_RATE_LIMIT_RESERVE` | no | `500` |

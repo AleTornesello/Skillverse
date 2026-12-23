@@ -123,9 +123,12 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Category icons: each category sets its own hue; the theme sets lightness and chroma. */
-  --category-lightness: 0.8;
-  --category-chroma: 0.14;
+  /* Category colors: each category sets its own hue; the theme sets lightness and chroma.
+     The solid one goes under white glyphs, the other is for text and tints. */
+  --category-lightness: 0.83;
+  --category-chroma: 0.12;
+  --category-solid-lightness: 0.56;
+  --category-solid-chroma: 0.17;
 
   --color-bg: var(--sv-ink-900);
   --color-bg-inset: var(--sv-ink-950);
@@ -171,8 +174,10 @@
 [data-theme='light'] {
   color-scheme: light;
 
-  --category-lightness: 0.56;
-  --category-chroma: 0.17;
+  --category-lightness: 0.5;
+  --category-chroma: 0.16;
+  --category-solid-lightness: 0.55;
+  --category-solid-chroma: 0.18;
 
   --color-bg: #ffffff;
   --color-bg-inset: var(--sv-ink-50);

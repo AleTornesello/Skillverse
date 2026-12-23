@@ -10,6 +10,8 @@ import asyncio
 import logging
 import sys
 
+from pymongo.errors import PyMongoError
+
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.client import create_client, get_database
@@ -34,7 +36,7 @@ def main() -> int:
     configure_logging(settings.log_level)
     try:
         report = asyncio.run(migrate(settings))
-    except MigrationError:
+    except (MigrationError, PyMongoError):
         logger.exception("migration failed")
         return 1
     if report.locked_out:

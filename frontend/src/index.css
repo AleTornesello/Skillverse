@@ -298,12 +298,42 @@
   border-bottom: 0;
 }
 
-.index-jobs .index-jobs__error {
+.index-jobs .index-jobs__details {
   padding-top: 0;
-  color: var(--color-text-muted);
   text-align: left;
   white-space: normal;
+}
+
+.index-jobs__error {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
   overflow-wrap: anywhere;
+}
+
+.query-traces summary {
+  width: fit-content;
+  color: var(--color-link);
+  cursor: pointer;
+}
+
+.query-traces__panel {
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 5%, transparent);
+}
+
+.index-jobs .query-traces__query {
+  min-width: 16rem;
+  white-space: normal;
+}
+
+.query-traces__reason {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .index-jobs tbody tr:last-child > * {
@@ -1315,6 +1345,10 @@
   color: var(--color-success);
 }
 
+.badge--dashed {
+  border-style: dashed;
+}
+
 .badge--danger {
   border-color: color-mix(in srgb, var(--color-danger) 50%, transparent);
   color: var(--color-danger);
@@ -1337,7 +1371,7 @@
   background: color-mix(in srgb, var(--color-warning) 12%, transparent);
   color: var(--color-text-subtle);
   font-size: var(--text-sm);
-  font-weight: var(--weight-regular, 400);
+  font-weight: var(--weight-regular);
 }
 
 .stale-banner p {

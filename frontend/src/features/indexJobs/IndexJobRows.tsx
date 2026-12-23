@@ -1,17 +1,12 @@
-import type { IndexJobDetailRead, IndexJobStatus } from '../../api/indexJobs'
+import type { IndexJobDetailRead } from '../../api/indexJobs'
 import { formatDateTime, formatDuration } from '../../lib/relativeTime'
+import { QueryTraces } from './QueryTraces'
+import { StatusBadge } from './StatusBadge'
 
-const STATUS: Record<IndexJobStatus, { label: string; className: string }> = {
-  running: { label: 'Running', className: 'badge' },
-  succeeded: { label: 'Succeeded', className: 'badge badge--success' },
-  partial: { label: 'Partial', className: 'badge badge--warning' },
-  failed: { label: 'Failed', className: 'badge badge--danger' },
-}
-
-/** One scan: its counts and, below them, why it failed or stopped early. */
+/** One scan: its counts and, below them, why it failed or stopped early and what each query did. */
 export function IndexJobRows({ job }: Readonly<{ job: IndexJobDetailRead }>) {
   const { stats } = job
-  const status = STATUS[job.status]
+  const hasTraces = job.query_traces.length > 0
   const startedAt = new Date(job.started_at)
   const counts = [
     ['found', stats.repositories_found],
@@ -25,12 +20,12 @@ export function IndexJobRows({ job }: Readonly<{ job: IndexJobDetailRead }>) {
 
   return (
     <>
-      <tr className={job.error ? 'index-jobs__row--explained' : undefined}>
+      <tr className={job.error || hasTraces ? 'index-jobs__row--explained' : undefined}>
         <th scope="row">
           <time dateTime={job.started_at}>{formatDateTime(startedAt)}</time>
         </th>
         <td>
-          <span className={status.className}>{status.label}</span>
+          <StatusBadge status={job.status} />
         </td>
         <td>{job.finished_at ? formatDuration(startedAt, new Date(job.finished_at)) : '–'}</td>
         {counts.map(([name, count]) => (
@@ -38,10 +33,11 @@ export function IndexJobRows({ job }: Readonly<{ job: IndexJobDetailRead }>) {
           <td key={name}>{job.status === 'running' ? '–' : count.toLocaleString()}</td>
         ))}
       </tr>
-      {job.error && (
+      {(job.error || hasTraces) && (
         <tr>
-          <td colSpan={10} className="index-jobs__error">
-            {job.error}
+          <td colSpan={10} className="index-jobs__details">
+            {job.error && <p className="index-jobs__error">{job.error}</p>}
+            {hasTraces && <QueryTraces traces={job.query_traces} />}
           </td>
         </tr>
       )}

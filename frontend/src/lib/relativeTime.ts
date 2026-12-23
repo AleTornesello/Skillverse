@@ -26,6 +26,11 @@ export function formatDuration(start: Date, end: Date): string {
   return `${String(Math.floor(minutes / 60))}h ${String(minutes % 60)}m`
 }
 
+/** A time of day with seconds in the user's locale, e.g. "9:40:05 AM". */
+export function formatTime(date: Date, locale?: string) {
+  return new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(date)
+}
+
 /** A full date and time in the user's locale, e.g. "Dec 11, 2026, 9:40 AM". */
 export function formatDateTime(date: Date, locale?: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)

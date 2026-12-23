@@ -305,6 +305,24 @@ Set `RUN_MIGRATIONS_ON_STARTUP=false` to turn this off, and apply them by hand w
 cd backend && uv run python -m app.migrate
 ```
 
+## Logging
+
+The backend writes one JSON object per line to stderr. `LOG_LEVEL` (default `INFO`) applies to our own
+code; libraries log only warnings and errors, at any level. What is logged:
+
+- each request: method, route template (`/api/v1/skills/{item_id}`), status, duration, and the error
+  code if it failed. Health checks and the web app's files only at `DEBUG`;
+- unexpected errors, with their traceback but without the exception's message;
+- accounts created and deleted, without saying whose, and failed OAuth sign-ins;
+- scans: start, finish with counts and duration, and why one stopped early. `job_id` is the scan's
+  `_id` in `index_jobs`;
+- waits for GitHub's rate limits, downloads GitHub could not serve, and migrations.
+
+Logs hold no personal data, so they need no handling for GDPR requests. **Never log** usernames, user
+ids, emails, IP addresses, browsers, tokens, search terms, requested URLs, or repository names and
+file paths (a repository's owner is often a person). Log a count, a status or an error code instead.
+This covers the application's logs only: the hosting provider keeps its own request logs.
+
 ## Quality gates
 
 ```bash

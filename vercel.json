@@ -61,12 +61,5 @@
       "destination": { "service": "api" }
     },
     { "source": "/(.*)", "destination": { "service": "web" } }
-  ],
-  "schedules": {
-    "github-scan": {
-      "schedule": "0 */2 * * *",
-      "path": "/api/v1/index-jobs",
-      "requestMethod": "POST"
-    }
-  }
+  ]
 }

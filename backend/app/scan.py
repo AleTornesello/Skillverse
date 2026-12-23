@@ -44,7 +44,11 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = get_settings()
     configure_logging(settings.log_level)
-    status = asyncio.run(scan(settings, force=args.force))
+    try:
+        status = asyncio.run(scan(settings, force=args.force))
+    except Exception:
+        logger.exception("scan crashed")
+        return 1
     return 1 if status is IndexJobStatus.FAILED else 0
 
 

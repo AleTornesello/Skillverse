@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar
@@ -11,6 +12,7 @@ from pydantic import SecretStr
 
 from app.api.dependencies import get_auth_service, get_oauth_providers, require_user
 from app.core.config import Settings
+from app.core.logging import JsonFormatter
 from app.core.permissions import ROLE_PERMISSIONS, Permission, Role
 from app.integrations.oauth.base import OAuthProfile, OAuthProvider
 from app.main import create_app
@@ -384,3 +386,23 @@ def test_delete_account_requires_sign_in(api: TestClient) -> None:
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_logs_hold_nothing_that_identifies_the_user(
+    api: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="app")
+    credentials = {"username": "grace", "password": PASSWORD}
+    user_id = api.post("/api/v1/auth/register", json=credentials).json()["id"]
+    api.post("/api/v1/auth/register", json=credentials)
+    api.post("/api/v1/auth/login", json={**credentials, "password": "wrong-password"})
+    api.get("/api/v1/auth/oauth/grace/callback?code=grace&state=grace")
+    api.delete("/api/v1/auth/me")
+
+    messages = [record.message for record in caplog.records]
+    assert "account created" in messages
+    assert "account deleted" in messages
+    assert "oauth sign-in with an unknown provider" in messages
+    logged = "\n".join(JsonFormatter().format(record) for record in caplog.records)
+    for private in ["grace", PASSWORD, "wrong-password", f'"{user_id}"', "testclient"]:
+        assert private not in logged

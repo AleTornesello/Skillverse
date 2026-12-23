@@ -1,6 +1,7 @@
 """Accounts and sessions: sign-up, password and OAuth sign-in, and the current user."""
 
 import asyncio
+import logging
 import re
 import secrets
 import time
@@ -33,6 +34,8 @@ from app.models.auth import (
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.users import StoredUser, UserRepository
+
+logger = logging.getLogger(__name__)
 
 # How long the browser may take between leaving for the provider and coming back.
 OAUTH_STATE_TTL_SECONDS = 600
@@ -153,6 +156,7 @@ class AuthService:
         if self._favorites is not None:
             await self._favorites.delete_for_user(user_id)
         await self._users.delete(user_id)
+        logger.info("account deleted")
 
     # Username and password
 
@@ -171,6 +175,7 @@ class AuthService:
                 updated_at=now,
             )
         )
+        logger.info("account created", extra={"method": "password"})
         return await self._start_session(user)
 
     async def sign_in(self, data: LoginRequest) -> SignedIn:
@@ -266,7 +271,7 @@ class AuthService:
         )
         for username in username_candidates(profile.username_hint):
             try:
-                return await self._users.create(
+                user = await self._users.create(
                     UserDocument(
                         username=username,
                         username_key=username.lower(),
@@ -286,4 +291,6 @@ class AuthService:
                 if existing is not None:
                     return existing
                 raise
+            logger.info("account created", extra={"method": profile.provider})
+            return user
         raise OAuthError("Could not pick a username for the new account; please try again")

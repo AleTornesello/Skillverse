@@ -138,6 +138,10 @@ class IndexerService:
                 updated_at=started_at,
             )
         )
+        logger.info(
+            "scan started",
+            extra={"job_id": job_id, "queries": len(self._search_queries), "force": force},
+        )
         progress = await self._jobs.find_last_progress()
         if self._options.search_start_page is not None:
             # Set before anything can stop the scan, so the next one still starts there.
@@ -162,6 +166,9 @@ class IndexerService:
             offsets = {entry.query: entry.offset for entry in progress.positions}
             discovered = await self.discover_repositories(offsets, tracer)
             stats.repositories_found = len(discovered)
+            logger.info(
+                "scan searched github", extra={"job_id": job_id, "repositories": len(discovered)}
+            )
             progress.positions = [
                 SearchPosition(query=query, offset=offset) for query, offset in offsets.items()
             ]
@@ -171,28 +178,45 @@ class IndexerService:
             status, error = IndexJobStatus.PARTIAL, "time budget exhausted"
             logger.warning(
                 "scan stopped by time budget",
-                extra={"pending": len(progress.pending_repositories)},
+                extra={"job_id": job_id, "pending": len(progress.pending_repositories)},
             )
         except GitHubRateLimitError as exc:
             status, error = IndexJobStatus.PARTIAL, str(exc)
-            logger.warning("scan stopped by rate limit", extra={"error": error})
+            logger.warning(
+                "scan stopped by rate limit",
+                extra={
+                    "job_id": job_id,
+                    "reason": error,
+                    "pending": len(progress.pending_repositories),
+                },
+            )
         except GitHubError as exc:
             status, error = IndexJobStatus.FAILED, str(exc)
-            logger.error("scan failed", extra={"error": error})
+            logger.error("scan failed", extra={"job_id": job_id, "github_status": exc.status_code})
         await tracer.skip_rest(error)
         stats.items_removed += await self.prune_unmatched()
         if status is IndexJobStatus.SUCCEEDED and stats.repositories_failed:
             status = IndexJobStatus.PARTIAL
 
+        finished_at = self._clock()
         await self._jobs.finish(
             job_id,
             status=status,
             stats=stats,
             progress=progress,
             error=error,
-            finished_at=self._clock(),
+            finished_at=finished_at,
         )
-        logger.info("scan finished", extra={"status": status.value, **stats.model_dump()})
+        logger.info(
+            "scan finished",
+            extra={
+                "job_id": job_id,
+                "status": status.value,
+                "duration_seconds": round((finished_at - started_at).total_seconds()),
+                "github_requests": self._github.requests_sent,
+                **stats.model_dump(),
+            },
+        )
         return status
 
     def _search_params(self) -> SearchParams:
@@ -243,14 +267,14 @@ class IndexerService:
                     # keep the scans from ever moving on.
                     pending.pop(0)
                     logger.warning(
-                        "repository too large for one scan", extra={"repository": full_name}
+                        "repository too large for one scan", extra={"github_requests": requests}
                     )
                 raise
             except GitHubError as exc:
                 stats.repositories_failed += 1
                 logger.warning(
                     "repository indexing failed",
-                    extra={"repository": full_name, "error": str(exc)},
+                    extra={"github_status": exc.status_code},
                 )
             else:
                 if result.unchanged:
@@ -386,7 +410,7 @@ class IndexerService:
 
         tree = await self._github.get_tree(full_name, commit_sha)
         if tree.truncated:
-            logger.warning("repository tree truncated", extra={"repository": full_name})
+            logger.warning("repository tree truncated", extra={"entries": len(tree.tree)})
 
         now = self._clock()
         # Save the repository before its items, so the project page of every stored item exists
@@ -402,7 +426,7 @@ class IndexerService:
 
         upserted = 0
         for entry in tree.tree:
-            candidate = self._select(full_name, entry)
+            candidate = self._select(entry)
             if candidate is None:
                 continue
             if started_at is not None and self._budget_exhausted(started_at):
@@ -480,12 +504,10 @@ class IndexerService:
                     filled += 1
         if filled:
             await regroup(self._items, full_name)
-            logger.info(
-                "backfilled last activity", extra={"repository": full_name, "items": filled}
-            )
+            logger.info("backfilled last activity", extra={"items": filled})
         return filled
 
-    def _select(self, full_name: str, entry: GitHubTreeEntry) -> Candidate | None:
+    def _select(self, entry: GitHubTreeEntry) -> Candidate | None:
         """The definition a tree entry may hold, if it is a file worth fetching."""
         if entry.type != "blob" or not self._matcher.matches(entry.path):
             return None
@@ -495,7 +517,7 @@ class IndexerService:
         if entry.size is not None and entry.size > self._options.max_file_bytes:
             logger.info(
                 "skipping oversized file",
-                extra={"repository": full_name, "path": entry.path, "size": entry.size},
+                extra={"kind": candidate.kind.value, "size": entry.size},
             )
             return None
         return candidate

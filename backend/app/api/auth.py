@@ -137,7 +137,6 @@ async def delete_me(
     user: RequiredUserDep, service: AuthServiceDep, settings: SettingsDep
 ) -> Response:
     await service.delete_account(user.id)
-    logger.info("account deleted", extra={"user_id": user.id})
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(
         SESSION_COOKIE, path="/", httponly=True, secure=settings.auth_cookie_secure, samesite="lax"
@@ -217,7 +216,10 @@ async def callback(
 ) -> RedirectResponse:
     if error is not None or code is None or state is None:
         # `access_denied` when the visitor cancelled at the provider.
-        return _login_error("oauth_cancelled" if error == "access_denied" else "oauth_failed")
+        if error == "access_denied":
+            return _login_error("oauth_cancelled")
+        logger.warning("oauth callback without a sign-in", extra={"refused": error is not None})
+        return _login_error("oauth_failed")
     try:
         signed_in, next_path = await service.finish_oauth(
             provider,
@@ -226,8 +228,12 @@ async def callback(
             state_cookie=request.cookies.get(OAUTH_STATE_COOKIE),
             redirect_uri=_callback_url(base_url, provider),
         )
-    except (OAuthError, NotFoundError) as exc:
-        logger.warning("oauth sign-in failed", extra={"provider": provider, "reason": str(exc)})
+    except NotFoundError:
+        # The provider is whatever the address said, so it is not logged.
+        logger.warning("oauth sign-in with an unknown provider")
+        return _login_error("oauth_failed")
+    except OAuthError as exc:
+        logger.warning("oauth sign-in failed", extra={"provider": provider, "reason": exc.message})
         return _login_error("oauth_failed")
     response = RedirectResponse(next_path, status.HTTP_303_SEE_OTHER)
     response.delete_cookie(OAUTH_STATE_COOKIE, path=OAUTH_PATH)

@@ -8,6 +8,7 @@ from pymongo.errors import PyMongoError
 
 from app.api.errors import register_exception_handlers
 from app.api.pages import create_pages_router
+from app.api.request_logging import RequestLoggingMiddleware
 from app.api.router import API_PREFIX, api_router
 from app.api.web import create_web_router
 from app.core.config import Settings, get_settings
@@ -24,12 +25,9 @@ async def _apply_migrations(db: AsyncDatabase[MongoDocument]) -> None:
     # A failed migration is logged and retried on the next start, but must not take the
     # read-only catalog offline: every migration is idempotent and safe to re-run.
     try:
-        report = await apply_pending_migrations(db)
+        await apply_pending_migrations(db)
     except (MigrationError, PyMongoError):
         logger.exception("migrations failed; serving with the current data")
-        return
-    if report.applied:
-        logger.info("migrations applied", extra={"migrations": report.applied})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -38,6 +36,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Again: `fastapi run` imports the app before uvicorn sets up its own loggers, whose access
+        # log holds the visitors' IP addresses and full URLs.
+        configure_logging(settings.log_level)
         client = create_client(settings)
         app.state.mongo_client = client
         app.state.db = get_database(client, settings)
@@ -45,7 +46,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await ensure_indexes(app.state.db)
             if settings.run_migrations_on_startup:
                 await _apply_migrations(app.state.db)
-            logger.info("application started")
+            logger.info(
+                "application started",
+                extra={
+                    "serves_web_app": settings.web_dist_dir is not None,
+                    "oauth_providers": sorted(app.state.oauth_providers),
+                    "scans_enabled": bool(settings.github_token and settings.cron_secret),
+                },
+            )
             yield
         finally:
             await client.close()
@@ -60,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.oauth_providers = build_oauth_providers(settings)
     register_exception_handlers(app)
+    app.add_middleware(RequestLoggingMiddleware)
     app.include_router(api_router)
 
     # Page routes give link previews their meta tags; when the API serves the web app, they

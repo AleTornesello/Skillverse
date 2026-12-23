@@ -66,6 +66,10 @@ class _Quota:
     resets_at: float
 
 
+def _quota_name(code_search: bool) -> str:
+    return "code_search" if code_search else "core"
+
+
 def _quote_path(path: str) -> str:
     return quote(path, safe="/")
 
@@ -181,7 +185,15 @@ class GitHubClient:
                 raise GitHubRateLimitError(
                     f"GitHub rate limit hit (retry in {wait:.0f}s)", response.status_code
                 )
-            logger.warning("github rate limited, backing off", extra={"wait_seconds": wait})
+            logger.warning(
+                "github rate limited, backing off",
+                extra={
+                    "quota": _quota_name(code_search),
+                    "github_status": response.status_code,
+                    "attempt": attempt,
+                    "wait_seconds": round(wait),
+                },
+            )
             await self._sleep(wait)
 
         self._store_quota(self._read_quota(response), code_search=code_search)
@@ -214,7 +226,10 @@ class GitHubClient:
                 f"GitHub rate limit almost reached: {quota.remaining} calls left, "
                 f"{reserve} kept in reserve (resets in {wait:.0f}s)"
             )
-        logger.info("github quota used up, waiting for reset", extra={"wait_seconds": wait})
+        logger.info(
+            "github quota used up, waiting for reset",
+            extra={"quota": _quota_name(code_search), "wait_seconds": round(wait)},
+        )
         await self._sleep(wait)
         self._store_quota(None, code_search=code_search)
 

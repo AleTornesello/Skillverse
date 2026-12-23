@@ -31,6 +31,8 @@ from app.models.index_job import (
     IndexJobDocument,
     IndexJobStats,
     IndexJobStatus,
+    QueryTrace,
+    QueryTraceStatus,
     ScanProgress,
     SearchPosition,
 )
@@ -417,14 +419,23 @@ async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocumen
         )
         for hours in range(3)
     ]
-    # Stored before scans kept their progress.
-    await db["index_jobs"].update_many({"stats.repositories_found": 1}, {"$unset": {"progress": 1}})
+    # Stored before scans kept their progress and traces.
+    await db["index_jobs"].update_many(
+        {"stats.repositories_found": 1}, {"$unset": {"progress": 1, "query_traces": 1}}
+    )
+    trace = QueryTrace(
+        query="path:.github/workflows extension:md",
+        status=QueryTraceStatus.RUNNING,
+        started_at=NOW,
+    )
+    await jobs.save_query_traces(ids[2], [trace])
 
     listed, total = await jobs.list_newest(skip=0, limit=2)
 
     assert total == 3
     assert [j.id for j in listed] == [ids[2], ids[1]]
     assert [j.repositories_pending for j in listed] == [2, 0]
+    assert [j.query_traces for j in listed] == [[trace], []]
     assert listed[0].stats.repositories_found == 2
     assert listed[0].started_at == NOW + timedelta(hours=2)
     assert listed[0].finished_at is None

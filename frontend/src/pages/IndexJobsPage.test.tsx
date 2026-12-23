@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { UserRead } from '../api/auth'
-import type { IndexJobDetailRead } from '../api/indexJobs'
+import type { IndexJobDetailRead, QueryTrace } from '../api/indexJobs'
 import { mockApi, page } from '../test/mockApi'
 import { renderRoute } from '../test/renderWithProviders'
 import { ADA } from './LoginPage.test'
@@ -11,6 +11,18 @@ const ADMIN: UserRead = {
   ...ADA,
   role: 'admin',
   permissions: [...ADA.permissions, 'index-jobs:read'],
+}
+
+const TRACE: QueryTrace = {
+  query: 'path:.claude/agents',
+  status: 'succeeded',
+  first_page: 3,
+  pages_read: 2,
+  total_results: 8412,
+  repositories_found: 67,
+  error: null,
+  started_at: '2026-12-22T10:00:02Z',
+  finished_at: '2026-12-22T10:00:08Z',
 }
 
 const JOB: IndexJobDetailRead = {
@@ -25,6 +37,7 @@ const JOB: IndexJobDetailRead = {
     items_removed: 7,
   },
   repositories_pending: 8,
+  query_traces: [],
   error: 'time budget exhausted',
   started_at: '2026-12-22T10:00:00Z',
   finished_at: '2026-12-22T10:04:05Z',
@@ -61,6 +74,57 @@ describe('IndexJobsPage', () => {
       '7',
     ])
     expect(cells(reason)).toEqual(['time budget exhausted'])
+  })
+
+  it('shows the trace of each query', async () => {
+    const limited: QueryTrace = {
+      ...TRACE,
+      query: 'filename:SKILL.md',
+      status: 'partial',
+      first_page: 7,
+      pages_read: 1,
+      repositories_found: 0,
+      error: 'GitHub rate limit hit',
+    }
+    const skipped: QueryTrace = {
+      query: 'extension:md',
+      status: 'skipped',
+      first_page: null,
+      pages_read: 0,
+      total_results: null,
+      repositories_found: 0,
+      error: 'GitHub rate limit hit',
+      started_at: null,
+      finished_at: null,
+    }
+    mockApi({
+      ...asAdmin,
+      '/api/v1/index-jobs': () =>
+        page([
+          { ...JOB, query_traces: [TRACE, limited, skipped] },
+          { ...JOB, id: 'j2', query_traces: [{ ...skipped, status: 'pending', error: null }] },
+        ]),
+    })
+
+    renderRoute('/admin/index-jobs')
+
+    fireEvent.click(await screen.findByText('3 queries: 1 succeeded, 1 partial, 1 skipped'))
+    expect(screen.getByText('1 query: 1 waiting')).toBeInTheDocument()
+    const row = (name: RegExp) =>
+      within(screen.getByRole('row', { name }))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(
+      new Date('2026-12-22T10:00:02Z'),
+    )
+    const total = (8412).toLocaleString()
+    expect(row(/^path:.claude/)).toEqual(['Succeeded', time, '6s', '3–4', total, '67'])
+    expect(row(/^filename:SKILL/)).toEqual(['Partial', time, '6s', '7', total, '0'])
+    expect(row(/^extension:md ?Not started: GitHub rate limit hit\./)).toEqual([
+      'Skipped',
+      ...Array<string>(5).fill('–'),
+    ])
+    expect(screen.getByText(/The next scan searches these results again/)).toBeInTheDocument()
   })
 
   it('goes through the pages', async () => {

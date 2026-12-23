@@ -9,7 +9,7 @@ import respx
 
 from app.integrations.github.client import GitHubClient
 from app.models.catalog import ItemKind, ModelFamily, Tool
-from app.models.index_job import IndexJobStatus
+from app.models.index_job import IndexJobStatus, QueryTrace, QueryTraceStatus
 from app.repositories.items import ItemFilter, ItemSort
 from app.services import indexer as indexer_module
 from app.services.indexer import IndexerOptions, IndexerService
@@ -266,7 +266,7 @@ async def test_time_budget_ends_the_scan_as_partial(world: World) -> None:
         # Every reading of the clock moves time forward by one minute.
         return NOW + timedelta(minutes=next(ticks))
 
-    status = await world.indexer(clock=clock, time_budget_seconds=260).run()
+    status = await world.indexer(clock=clock, time_budget_seconds=500).run()
 
     assert status is IndexJobStatus.PARTIAL
     job = world.jobs.jobs["1"]
@@ -502,7 +502,7 @@ async def test_time_budget_stops_a_large_repository_between_files(world: World) 
         # Every reading of the clock moves time forward by one minute.
         return NOW + timedelta(minutes=next(ticks))
 
-    status = await world.indexer(clock=clock, time_budget_seconds=5 * 60).run()
+    status = await world.indexer(clock=clock, time_budget_seconds=9 * 60).run()
 
     assert status is IndexJobStatus.PARTIAL
     assert world.jobs.jobs["1"].error == "time budget exhausted"
@@ -1166,3 +1166,107 @@ async def test_scan_of_some_queries_keeps_the_items_of_the_others(world: World) 
     assert (job.stats.repositories_unchanged, job.stats.items_removed) == (1, 0)
     assert len(world.items[ItemKind.AGENT].documents) == 1
     assert len(world.items[ItemKind.SKILL].documents) == 1
+
+
+def traces_of(world: World, job_id: str = "1") -> list[QueryTrace]:
+    return world.jobs.jobs[job_id].query_traces
+
+
+@respx.mock
+async def test_each_query_has_its_own_trace(world: World) -> None:
+    mock_search_by_query({"q1": ["a/1", "a/2"], "q2": ["a/2", "b/1"]}, total=120)
+    mock_missing_repositories()
+    ticks = iter(range(100))
+
+    def clock() -> datetime:
+        return NOW + timedelta(minutes=next(ticks))
+
+    await world.indexer(
+        clock=clock, queries=["q1", "q2"], search_max_pages=2, search_start_page=2
+    ).run()
+
+    first, second = traces_of(world)
+    assert (first.query, second.query) == ("q1", "q2")
+    assert first.status is second.status is QueryTraceStatus.SUCCEEDED
+    # 120 results are three pages of 50: the scan starts at the second one.
+    assert (first.first_page, first.pages_read, first.total_results) == (2, 2, 120)
+    # A repository counts for the first query that found it.
+    assert (first.repositories_found, second.repositories_found) == (2, 1)
+    assert first.error is None
+    assert first.started_at is not None and first.finished_at is not None
+    assert second.started_at is not None
+    assert first.started_at < first.finished_at < second.started_at
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("response", "status"),
+    [
+        (httpx.Response(422), QueryTraceStatus.FAILED),
+        (
+            httpx.Response(
+                403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "99999999999"}
+            ),
+            QueryTraceStatus.PARTIAL,
+        ),
+    ],
+)
+async def test_trace_of_a_query_that_stops_the_scan(
+    world: World, response: httpx.Response, status: QueryTraceStatus
+) -> None:
+    ok = httpx.Response(200, json={"total_count": 0, "items": []})
+    respx.get(f"{BASE}/search/code").mock(side_effect=[ok, response])
+
+    await world.indexer(queries=["q1", "q2", "q3"]).run()
+
+    first, stopped, skipped = traces_of(world)
+    error = world.jobs.jobs["1"].error
+    assert error
+    assert first.status is QueryTraceStatus.SUCCEEDED
+    assert (stopped.status, stopped.error, stopped.finished_at) == (status, error, NOW)
+    assert (skipped.status, skipped.error) == (QueryTraceStatus.SKIPPED, error)
+    assert skipped.started_at is None
+
+
+@respx.mock
+async def test_queries_are_skipped_when_the_scan_has_enough_repositories(world: World) -> None:
+    mock_search_by_query({"q1": ["a/1"], "q2": ["b/1"]})
+    mock_missing_repositories()
+
+    await world.indexer(queries=["q1", "q2"], max_repositories=1).run()
+
+    skipped = traces_of(world)[1]
+    assert (skipped.status, skipped.error) == (QueryTraceStatus.SKIPPED, "repository limit reached")
+
+
+@respx.mock
+async def test_queries_are_skipped_when_time_runs_out_before_them(world: World) -> None:
+    await world.indexer(queries=["q1", "q2"], time_budget_seconds=0).run()
+
+    assert [(t.status, t.error) for t in traces_of(world)] == [
+        (QueryTraceStatus.SKIPPED, "time budget exhausted")
+    ] * 2
+
+
+@respx.mock
+async def test_traces_are_saved_while_the_scan_runs(world: World) -> None:
+    seen: list[list[str]] = []
+
+    def search(_: httpx.Request) -> httpx.Response:
+        seen.append([trace.status.value for trace in traces_of(world)])
+        return httpx.Response(200, json={"total_count": 0, "items": []})
+
+    respx.get(f"{BASE}/search/code").mock(side_effect=search)
+
+    await world.indexer(queries=["q1", "q2"]).run()
+
+    assert seen == [["running", "pending"], ["succeeded", "running"]]
+
+
+@respx.mock
+async def test_only_the_searched_queries_are_traced(world: World) -> None:
+    mock_search_by_query({"q2": []})
+
+    await world.indexer(queries=["q1", "q2"], search_queries=["q2"]).run()
+
+    assert [trace.query for trace in traces_of(world)] == ["q2"]

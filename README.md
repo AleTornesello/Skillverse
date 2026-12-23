@@ -103,7 +103,7 @@ categories (`testing`, `security`, `frontend`, `agent-workflows`, …; see
 Spanish, Portuguese and Turkish words are translated) and matched against each category's
 keywords. When no category clearly wins, the item stays `uncategorized` rather than being guessed.
 A `category:` key in the frontmatter is kept in `frontmatter` but no longer decides the category.
-Repositories whose head commit has not changed since the last scan are skipped, and items whose file was deleted are removed. Every run is recorded in `index_jobs`.
+Repositories whose head commit has not changed since the last scan are skipped, and items whose file was deleted are removed. Every run is recorded in `index_jobs`, with one trace per query (`query_traces`): its state (`pending`, `running`, `succeeded`, `partial` when the rate limit stopped it, `failed`, or `skipped` when the scan ended or had enough repositories before its turn), times, result pages read, matches on GitHub, new repositories and error. Traces are saved as each query starts and ends.
 
 Code search requires a GitHub token (`GITHUB_TOKEN`, no scopes needed). Run one scan with:
 
@@ -134,7 +134,7 @@ For now the trigger is a cron job, for example every two hours:
 | `DELETE /api/v1/auth/me` | Deletes the signed-in user's account and ends all of its sessions |
 | `GET /api/v1/auth/providers` | Configured social sign-in providers (Google) |
 | `GET /api/v1/auth/oauth/{provider}/authorize?next=/path` | Starts a social sign-in (the browser navigates here) |
-| `GET /api/v1/index-jobs` | Every scan with its status, counts and error, newest first (admins only) |
+| `GET /api/v1/index-jobs` | Every scan with its status, counts, error and the trace of each query, newest first (admins only) |
 | `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, weekly catalog growth, most starred and largest repositories (cached for 5 minutes) |
 
 ## Accounts and sign-in

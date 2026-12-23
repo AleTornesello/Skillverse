@@ -11,7 +11,14 @@ from app.core.config import Settings
 from app.core.permissions import Role, permissions_of
 from app.main import create_app
 from app.models.auth import UserRead
-from app.models.index_job import IndexJobDocument, IndexJobStats, IndexJobStatus, ScanProgress
+from app.models.index_job import (
+    IndexJobDocument,
+    IndexJobStats,
+    IndexJobStatus,
+    QueryTrace,
+    QueryTraceStatus,
+    ScanProgress,
+)
 from app.services.index_jobs import IndexJobService
 from app.services.scan import SearchRange
 from tests.fakes import FakeIndexJobRepository
@@ -265,6 +272,9 @@ async def test_admins_list_every_index_job_newest_first(
         update={
             "error": "boom",
             "stats": IndexJobStats(repositories_found=4, repositories_indexed=1),
+            "query_traces": [
+                QueryTrace(query="filename:SKILL.md", status=QueryTraceStatus.FAILED, error="boom")
+            ],
             "progress": ScanProgress(pending_repositories=["acme/a", "acme/b"]),
         }
     )
@@ -287,6 +297,19 @@ async def test_admins_list_every_index_job_newest_first(
         "status": "failed",
         "stats": IndexJobStats(repositories_found=4, repositories_indexed=1).model_dump(),
         "repositories_pending": 2,
+        "query_traces": [
+            {
+                "query": "filename:SKILL.md",
+                "status": "failed",
+                "first_page": None,
+                "pages_read": 0,
+                "total_results": None,
+                "repositories_found": 0,
+                "error": "boom",
+                "started_at": None,
+                "finished_at": None,
+            }
+        ],
         "error": "boom",
         "started_at": "2026-12-01T01:00:00Z",
         "finished_at": "2026-12-01T01:05:00Z",

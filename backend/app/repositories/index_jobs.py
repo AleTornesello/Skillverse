@@ -14,6 +14,7 @@ from app.models.index_job import (
     IndexJobRead,
     IndexJobStats,
     IndexJobStatus,
+    QueryTrace,
     ScanProgress,
 )
 
@@ -26,6 +27,7 @@ def _detail(document: MongoDocument) -> IndexJobDetailRead:
         status=document["status"],
         stats=document["stats"],
         repositories_pending=len(pending),
+        query_traces=document.get("query_traces") or [],
         error=document.get("error"),
         started_at=document["started_at"],
         finished_at=document.get("finished_at"),
@@ -39,6 +41,12 @@ class IndexJobRepository:
     async def create(self, document: IndexJobDocument) -> str:
         result = await self._collection.insert_one(document.model_dump(mode="python"))
         return str(result.inserted_id)
+
+    async def save_query_traces(self, job_id: str, traces: list[QueryTrace]) -> None:
+        await self._collection.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"query_traces": [trace.model_dump(mode="python") for trace in traces]}},
+        )
 
     async def finish(
         self,

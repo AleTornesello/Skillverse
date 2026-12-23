@@ -735,6 +735,8 @@ export interface components {
             stats: components["schemas"]["IndexJobStats"];
             /** Repositories Pending */
             repositories_pending: number;
+            /** Query Traces */
+            query_traces: components["schemas"]["QueryTrace"][];
             /** Error */
             error: string | null;
             /**
@@ -953,6 +955,41 @@ export interface components {
              */
             generated_at: string;
         };
+        /**
+         * QueryTrace
+         * @description What one search query of a scan did.
+         */
+        QueryTrace: {
+            /** Query */
+            query: string;
+            /** @default pending */
+            status: components["schemas"]["QueryTraceStatus"];
+            /** First Page */
+            first_page?: number | null;
+            /**
+             * Pages Read
+             * @default 0
+             */
+            pages_read: number;
+            /** Total Results */
+            total_results?: number | null;
+            /**
+             * Repositories Found
+             * @default 0
+             */
+            repositories_found: number;
+            /** Error */
+            error?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /**
+         * QueryTraceStatus
+         * @enum {string}
+         */
+        QueryTraceStatus: "pending" | "running" | "succeeded" | "partial" | "failed" | "skipped";
         /** RepositoryRead */
         RepositoryRead: {
             /** Full Name */

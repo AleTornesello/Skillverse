@@ -17,6 +17,7 @@ from app.services.categories import (
     tokenize,
 )
 from app.services.category_refresh import refresh_categories
+from app.services.subcategories import subcategorize
 from tests.fakes import FakeItemRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -224,3 +225,7 @@ def test_keywords_are_trimmed_and_split_on_commas() -> None:
 
 def test_the_turkish_capital_dotted_i_is_folded() -> None:
     assert tokenize("TESTİNG") == ["testing"]
+
+
+def test_a_plural_subcategory_keyword_counts_like_its_singular() -> None:
+    assert subcategorize("agent-workflows", "contexts") == "memory-context"

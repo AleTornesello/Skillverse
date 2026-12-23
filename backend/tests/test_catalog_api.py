@@ -16,8 +16,8 @@ from app.models.catalog import (
     WorkflowDetails,
 )
 from app.models.favorites import FavoriteDocument
-from app.repositories.items import ItemFilter, ItemSort
-from app.services.catalog import CatalogService, category_display_name
+from app.repositories.items import CategoryCount, ItemFilter, ItemSort
+from app.services.catalog import CatalogService, _category_read, category_display_name
 from tests.fakes import FakeFavoriteRepository, FakeItemRepository, FakeSourceRepositoryRepository
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -585,3 +585,11 @@ async def test_favorites_scope_applies_to_the_kind_being_listed() -> None:
     assert [i.name for i in skills.items] == ["pdf"]
     assert agents.items == []
     assert [c.slug for c in categories.items] == ["qa"]
+
+
+def test_subcategories_are_ranked_by_size_then_slug_with_general_last() -> None:
+    category = CategoryCount(slug="qa", count=10, subcategories={"b": 2, "general": 5, "a": 2})
+
+    ranked = _category_read(category)
+
+    assert [sub.slug for sub in ranked.subcategories] == ["a", "b", "general"]

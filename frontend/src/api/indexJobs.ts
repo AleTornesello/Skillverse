@@ -5,6 +5,7 @@ import type { components } from './schema'
 
 export type IndexJobRead = components['schemas']['IndexJobRead']
 export type IndexJobDetailRead = components['schemas']['IndexJobDetailRead']
+export type SearchParams = components['schemas']['SearchParams']
 export type QueryTrace = components['schemas']['QueryTrace']
 export type QueryTraceStatus = components['schemas']['QueryTraceStatus']
 export type IndexJobStatus = components['schemas']['IndexJobStatus']

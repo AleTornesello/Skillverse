@@ -1,12 +1,15 @@
 import type { IndexJobDetailRead } from '../../api/indexJobs'
 import { formatDateTime, formatDuration } from '../../lib/relativeTime'
 import { QueryTraces } from './QueryTraces'
+import { ScanParams } from './ScanParams'
 import { StatusBadge } from './StatusBadge'
 
-/** One scan: its counts and, below them, why it failed or stopped early and what each query did. */
+/** One scan: its counts and, below them, the parameters it ran with, why it failed or stopped early
+ * and what each query did. */
 export function IndexJobRows({ job }: Readonly<{ job: IndexJobDetailRead }>) {
-  const { stats } = job
+  const { stats, search_params: params } = job
   const hasTraces = job.query_traces.length > 0
+  const hasDetails = Boolean(params ?? job.error) || hasTraces
   const startedAt = new Date(job.started_at)
   const counts = [
     ['found', stats.repositories_found],
@@ -20,7 +23,7 @@ export function IndexJobRows({ job }: Readonly<{ job: IndexJobDetailRead }>) {
 
   return (
     <>
-      <tr className={job.error || hasTraces ? 'index-jobs__row--explained' : undefined}>
+      <tr className={hasDetails ? 'index-jobs__row--explained' : undefined}>
         <th scope="row">
           <time dateTime={job.started_at}>{formatDateTime(startedAt)}</time>
         </th>
@@ -33,9 +36,10 @@ export function IndexJobRows({ job }: Readonly<{ job: IndexJobDetailRead }>) {
           <td key={name}>{job.status === 'running' ? '–' : count.toLocaleString()}</td>
         ))}
       </tr>
-      {(job.error || hasTraces) && (
+      {hasDetails && (
         <tr>
           <td colSpan={10} className="index-jobs__details">
+            {params && <ScanParams params={params} />}
             {job.error && <p className="index-jobs__error">{job.error}</p>}
             {hasTraces && <QueryTraces traces={job.query_traces} />}
           </td>

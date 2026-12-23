@@ -310,6 +310,30 @@
   overflow-wrap: anywhere;
 }
 
+.scan-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-2);
+}
+
+.scan-params > div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.scan-params dt {
+  color: var(--color-text-muted);
+}
+
+.scan-params dt::after {
+  content: ':';
+}
+
+.scan-params dd {
+  margin: 0;
+}
+
 .query-traces summary {
   width: fit-content;
   color: var(--color-link);

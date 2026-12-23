@@ -28,6 +28,7 @@ const TRACE: QueryTrace = {
 const JOB: IndexJobDetailRead = {
   id: 'j1',
   status: 'partial',
+  search_params: null,
   stats: {
     repositories_found: 1234,
     repositories_indexed: 20,
@@ -74,6 +75,40 @@ describe('IndexJobsPage', () => {
       '7',
     ])
     expect(cells(reason)).toEqual(['time budget exhausted'])
+  })
+
+  it('shows the filter and pagination each scan ran with', async () => {
+    mockApi({
+      ...asAdmin,
+      '/api/v1/index-jobs': () =>
+        page([
+          {
+            ...JOB,
+            search_params: { queries: [0, 2], start_page: 3, pages: 4, page_size: 100 },
+          },
+          {
+            ...JOB,
+            id: 'j2',
+            error: null,
+            search_params: { queries: null, start_page: null, pages: 2, page_size: 50 },
+          },
+          // Stored before scans kept their parameters.
+          { ...JOB, id: 'j3' },
+        ]),
+    })
+
+    renderRoute('/admin/index-jobs')
+
+    const lists = await screen.findAllByLabelText('Scan parameters')
+    const values = lists.map((list) =>
+      within(list)
+        .getAllByRole('definition')
+        .map((value) => value.textContent),
+    )
+    expect(values).toEqual([
+      ['#0, #2', '3', '4', '100'],
+      ['all', 'where the last scan stopped', '2', '50'],
+    ])
   })
 
   it('shows the trace of each query', async () => {

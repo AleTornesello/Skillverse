@@ -732,6 +732,7 @@ export interface components {
             /** Id */
             id: string;
             status: components["schemas"]["IndexJobStatus"];
+            search_params: components["schemas"]["SearchParams"] | null;
             stats: components["schemas"]["IndexJobStats"];
             /** Repositories Pending */
             repositories_pending: number;
@@ -1050,6 +1051,20 @@ export interface components {
          * @enum {string}
          */
         Role: "user" | "admin";
+        /**
+         * SearchParams
+         * @description Which search results a scan was asked to read, with the defaults filled in.
+         */
+        SearchParams: {
+            /** Queries */
+            queries: number[] | null;
+            /** Start Page */
+            start_page: number | null;
+            /** Pages */
+            pages: number;
+            /** Page Size */
+            page_size: number;
+        };
         /**
          * Tool
          * @description The coding tool an item is written for, inferred from where it lives in the repo.

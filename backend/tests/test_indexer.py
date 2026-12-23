@@ -1078,20 +1078,28 @@ async def test_scan_cut_short_leaves_its_repositories_to_the_next_one(world: Wor
 
 
 @respx.mock
-async def test_repository_too_large_for_a_scan_does_not_block_the_next_ones(world: World) -> None:
+@pytest.mark.parametrize(
+    ("large", "left"),
+    [(1, ["a/small"]), (2, ["a/big", "a/small"])],
+    ids=["gives up a large repository", "retries one that came when the quota was nearly spent"],
+)
+async def test_first_repository_to_hit_the_rate_limit(
+    world: World, monkeypatch: pytest.MonkeyPatch, large: int, left: list[str]
+) -> None:
+    monkeypatch.setattr(indexer_module, "LARGE_REPOSITORY_REQUESTS", large)
     mock_search_by_query({"filename:SKILL.md": ["a/big", "a/small"]})
+    mock_repository("a/big", "sha1", {"skills/pdf/SKILL.md": SKILL})
     mock_repository("a/small", "sha1", {"skills/pdf/SKILL.md": SKILL})
-    respx.get(f"{BASE}/repos/a/big").mock(
+    # Its second call is refused.
+    respx.get(f"{BASE}/repos/a/big/branches/main").mock(
         return_value=httpx.Response(
             403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "99999999999"}
         )
     )
 
-    await world.indexer(queries=["filename:SKILL.md"]).run()
-    assert world.jobs.jobs["1"].progress.pending_repositories == ["a/small"]
-    await world.indexer(queries=["filename:SKILL.md"]).run()
+    assert await world.indexer(queries=["filename:SKILL.md"]).run() is IndexJobStatus.PARTIAL
 
-    assert list(world.repositories.documents) == ["a/small"]
+    assert world.jobs.jobs["1"].progress.pending_repositories == left
 
 
 @respx.mock

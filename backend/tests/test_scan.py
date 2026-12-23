@@ -26,8 +26,9 @@ class FakeHttp:
 class FakeGitHub:
     http: FakeHttp | None = None
 
-    def __init__(self, http: FakeHttp, *, max_backoff_seconds: float) -> None:
-        self.args = (http, max_backoff_seconds)
+    def __init__(self, http: FakeHttp, **options: float) -> None:
+        self.http_client = http
+        self.options = options
 
     @staticmethod
     def create_http_client(url: str, token: str) -> FakeHttp:
@@ -74,6 +75,7 @@ def configured(settings: Settings) -> Settings:
             "github_token": SecretStr("token-1"),
             "github_api_url": "https://api.github.test",
             "github_max_backoff_seconds": 7.0,
+            "github_rate_limit_reserve": 40,
             "github_scan_queries": ["filename:SKILL.md"],
             "github_search_max_pages": 2,
             "github_max_repositories_per_scan": 5,
@@ -109,7 +111,13 @@ async def test_scan_runs_the_indexer_with_the_settings(configured: Settings, for
     assert http.args == ("https://api.github.test", "token-1")
     assert http.closed
     kwargs = indexer.kwargs
-    assert kwargs["github"].args == (http, 7.0)
+    github = kwargs["github"]
+    assert github.http_client is http
+    assert github.options == {
+        "max_backoff_seconds": 7.0,
+        "reserve": 40,
+        "min_request_interval": pytest.approx(60 / 450),
+    }
     assert {kind: repo.args for kind, repo in kwargs["items"].items()} == {
         kind: (DB, kind) for kind in ItemKind
     }

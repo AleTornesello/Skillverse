@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { ADA } from '../../pages/LoginPage.test'
-import { summary } from '../../test/fixtures'
+import { category, summary } from '../../test/fixtures'
 import { mockApi, page } from '../../test/mockApi'
 import { renderRoute } from '../../test/renderWithProviders'
 
@@ -52,12 +52,12 @@ describe('favorites filter', () => {
   it('counts favorites per category on the categories page', async () => {
     const requests = mockApi({
       '/api/v1/auth/me': () => Response.json(ADA),
-      '/api/v1/categories': () => page([{ slug: 'qa', name: 'QA', count: 1 }]),
+      '/api/v1/categories': () => page([category('qa', { name: 'QA', count: 1 })]),
       '/api/v1/favorites/ids': () => Response.json({ items: [] }),
     })
     renderRoute('/agents?favorites=1')
 
-    expect(await screen.findByText('1 matching Agent')).toBeVisible()
+    expect(await screen.findByText('1 matching agent')).toBeVisible()
     const categories = requests.filter((url) => url.pathname === '/api/v1/categories')
     expect(categories.at(-1)?.searchParams.get('favorites')).toBe('true')
     expect(screen.getByRole('link', { name: /QA/ })).toHaveAttribute(

@@ -1,9 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 
 import { MemoryRouter, Route, Routes } from 'react-router'
 
-import { summary } from '../test/fixtures'
+import { category, summary, testingCategory } from '../test/fixtures'
 import { mockApi, page } from '../test/mockApi'
 import { renderRoute, renderWithProviders } from '../test/renderWithProviders'
 import { CategoriesPage } from './CategoriesPage'
@@ -23,22 +23,22 @@ describe('CategoriesPage', () => {
     const requests = mockApi({
       '/api/v1/categories': () =>
         page([
-          { slug: 'bug-hunting', name: 'Bug hunting', count: 3 },
-          { slug: 'qa', name: 'QA', count: 1 },
+          category('bug-hunting', { name: 'Bug hunting', count: 3 }),
+          category('qa', { name: 'QA', count: 1 }),
         ]),
     })
     renderRoute('/agents')
 
-    const link = await screen.findByRole('link', { name: /Bug hunting\s*3 Agents/ })
+    const link = await screen.findByRole('link', { name: /Bug hunting\s*3 agents/ })
     expect(link).toHaveAttribute('href', '/agents/categories/bug-hunting')
-    expect(screen.getByRole('link', { name: /QA\s*1 Agent$/ })).toBeVisible()
+    expect(screen.getByRole('link', { name: /QA\s*1 agent$/ })).toBeVisible()
     const url = requests.find((u) => u.pathname === '/api/v1/categories')
     expect(url?.searchParams.get('kind')).toBe('agent')
   })
 
   it('filters categories by model family', async () => {
     const requests = mockApi({
-      '/api/v1/categories': () => page([{ slug: 'qa', name: 'QA', count: 1 }]),
+      '/api/v1/categories': () => page([category('qa', { name: 'QA', count: 1 })]),
     })
     renderRoute('/skills')
     await screen.findByRole('link', { name: /QA/ })
@@ -73,13 +73,13 @@ describe('CategoriesPage', () => {
     const { container } = renderWithProviders(<CategoriesRoute />)
 
     expect(screen.getByText('Loading categories…')).toBeInTheDocument()
-    expect(container.querySelectorAll('.category-tile .skeleton').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('.category-card .skeleton').length).toBeGreaterThan(0)
   })
 
   it('searches categories and shows the best matches, keeping the search in links', async () => {
     const requests = mockApi({
       '/api/v1/categories': (url) =>
-        page(url.searchParams.get('q') ? [{ slug: 'qa', name: 'QA', count: 2 }] : []),
+        page(url.searchParams.get('q') ? [category('qa', { name: 'QA', count: 2 })] : []),
       '/api/v1/agents': () => page([summary()]),
     })
     renderRoute('/agents')
@@ -87,7 +87,7 @@ describe('CategoriesPage', () => {
 
     fireEvent.change(screen.getByLabelText('Search agents'), { target: { value: 'bug' } })
 
-    expect(await screen.findByRole('link', { name: /QA\s*2 matching Agents/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /QA\s*2 matching agents/ })).toHaveAttribute(
       'href',
       '/agents/categories/qa?q=bug',
     )
@@ -100,7 +100,7 @@ describe('CategoriesPage', () => {
 
   it('keeps advanced filters closed and counts the applied ones on the trigger', async () => {
     const requests = mockApi({
-      '/api/v1/categories': () => page([{ slug: 'qa', name: 'QA', count: 1 }]),
+      '/api/v1/categories': () => page([category('qa', { name: 'QA', count: 1 })]),
     })
     renderRoute('/skills?model=claude&updated=outdated&repo=acme')
     await screen.findByRole('link', { name: /QA/ })
@@ -133,5 +133,77 @@ describe('CategoriesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Clear search and filters' }))
 
     expect(router.state.location.search).toBe('')
+  })
+
+  it('shows sub-categories on cards, largest category first, and the others as tiles', async () => {
+    mockApi({
+      '/api/v1/categories': () =>
+        page([
+          category('data', {
+            name: 'Data',
+            count: 9,
+            subcategories: [{ slug: 'databases-sql', name: 'Databases & SQL', count: 9 }],
+          }),
+          category('games', { name: 'Games', count: 2 }),
+          // Everything is in `general`, so there is nothing to divide.
+          category('research', {
+            name: 'Research',
+            count: 3,
+            subcategories: [{ slug: 'general', name: 'General', count: 3 }],
+          }),
+          testingCategory(),
+          category('uncategorized', { name: 'Uncategorized', count: 50 }),
+        ]),
+    })
+    renderRoute('/skills?model=claude')
+
+    const list = await screen.findByRole('list', { name: 'Testing sub-categories' })
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Unit tests & TDD 3', 'QA 1', 'General 2'])
+    expect(within(list).getByRole('link', { name: 'QA 1' })).toHaveAttribute(
+      'href',
+      '/skills/categories/testing?sub=qa&model=claude',
+    )
+    expect(screen.getByRole('heading', { name: 'More categories' })).toBeVisible()
+    const categories = screen
+      .getAllByRole('link', { name: /matching skills$/ })
+      .map((link) => link.textContent)
+    expect(categories).toEqual([
+      'Data 9 matching skills',
+      'Testing 6 matching skills',
+      'Research 3 matching skills',
+      'Games 2 matching skills',
+      'Uncategorized 50 matching skills',
+    ])
+  })
+
+  it('collapses the cards on phones until they are tapped', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 40rem)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    mockApi({ '/api/v1/categories': () => page([testingCategory()]) })
+    renderRoute('/skills')
+
+    const header = await screen.findByRole('button', { name: 'Testing 6 skills' })
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'QA 1' })).toBeNull()
+
+    fireEvent.click(header)
+
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'QA 1' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'All 6' })).toHaveAttribute(
+      'href',
+      '/skills/categories/testing',
+    )
+
+    fireEvent.click(header)
+
+    expect(screen.queryByRole('link', { name: 'QA 1' })).toBeNull()
   })
 })

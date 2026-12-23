@@ -14,6 +14,7 @@ copied into the archive, never parsed or executed, and the file count and total 
 
 import asyncio
 import io
+import logging
 import re
 import zipfile
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ from app.integrations.github.client import GitHubClient, GitHubError, GitHubNotF
 from app.integrations.github.models import GitHubTreeEntry
 from app.models.catalog import CatalogItemRead, ItemKind
 from app.services.catalog import CatalogService
+
+logger = logging.getLogger(__name__)
 
 # Agent Skills names: lowercase letters, digits and single hyphens, at most 64 characters.
 _SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -100,6 +103,10 @@ class DownloadService:
                 f"The files of '{item.name}' are no longer on GitHub at the indexed commit"
             ) from exc
         except GitHubError as exc:
+            logger.warning(
+                "download failed on github",
+                extra={"kind": kind.value, "github_status": exc.status_code},
+            )
             raise SourceUnavailableError(
                 "GitHub could not serve the files right now; try again in a few minutes"
             ) from exc

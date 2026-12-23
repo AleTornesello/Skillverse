@@ -43,10 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings.log_level)
     try:
         user = asyncio.run(set_role(settings, args.username, args.role))
-    except NotFoundError as exc:
-        logger.error(exc.message)
+    except NotFoundError:
+        logger.error("no such user")
         return 1
-    logger.info("role set", extra={"user_id": user.id, "role": user.role.value})
+    logger.info("role set", extra={"role": user.role.value})
     return 0
 
 

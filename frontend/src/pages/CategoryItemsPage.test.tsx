@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { mockApi, page } from '../test/mockApi'
-import { summary, workflowDetail } from '../test/fixtures'
+import { category, summary, testingCategory, workflowDetail } from '../test/fixtures'
 import { renderRoute } from '../test/renderWithProviders'
 
 describe('CategoryItemsPage', () => {
@@ -38,7 +38,8 @@ describe('CategoryItemsPage', () => {
     const requests = mockApi({ '/api/v1/agents': () => page([summary()]) })
     const router = renderRoute('/agents/categories/bug-hunting')
     await screen.findByRole('link', { name: 'bug-hunter' })
-    expect(requests[0]?.searchParams.has('per_repo')).toBe(false)
+    const first = requests.find((url) => url.pathname === '/api/v1/agents')
+    expect(first?.searchParams.has('per_repo')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
     expect(screen.queryByLabelText('Max per project')).toBeNull()
 
@@ -218,5 +219,52 @@ describe('CategoryItemsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome to Skillverse' })).toBeVisible()
     expect(router.state.location.pathname).toBe('/')
+  })
+
+  it('narrows the list to a sub-category, keeping the filters', async () => {
+    const requests = mockApi({
+      '/api/v1/agents': () => page([summary()]),
+      '/api/v1/categories': () => page([testingCategory()]),
+    })
+    const router = renderRoute('/agents/categories/testing?model=claude&page=2')
+    const nav = await screen.findByRole('navigation', { name: 'Sub-categories' })
+    expect(within(nav).getByRole('link', { name: 'All 6' })).toHaveAttribute('aria-current', 'true')
+
+    fireEvent.click(within(nav).getByRole('link', { name: 'Unit tests & TDD 3' }))
+
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?sub=unit-tests-tdd&model=claude')
+    })
+    await waitFor(() => {
+      const url = requests.findLast((u) => u.pathname === '/api/v1/agents')
+      expect(url?.searchParams.get('subcategory')).toBe('unit-tests-tdd')
+      expect(url?.searchParams.get('category')).toBe('testing')
+      expect(url?.searchParams.get('page')).toBe('1')
+    })
+    expect(within(nav).getByRole('link', { name: 'Unit tests & TDD 3' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    expect(within(nav).getByRole('link', { name: 'All 6' })).not.toHaveAttribute('aria-current')
+    // The sub-category is not one of the advanced filters, and other categories don't have it.
+    expect(screen.getByRole('button', { name: /Filters/ })).toHaveTextContent('1 filter applied')
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(within(breadcrumb).getByRole('link', { name: 'Agents' })).toHaveAttribute(
+      'href',
+      '/agents?model=claude',
+    )
+    const counts = requests.filter((u) => u.pathname === '/api/v1/categories')
+    expect(counts.every((u) => !u.searchParams.has('subcategory'))).toBe(true)
+  })
+
+  it('shows no sub-categories where the category is not divided', async () => {
+    mockApi({
+      '/api/v1/agents': () => page([summary()]),
+      '/api/v1/categories': () => page([category('games', { name: 'Games' })]),
+    })
+    renderRoute('/agents/categories/games')
+
+    await screen.findByRole('link', { name: 'bug-hunter' })
+    expect(screen.queryByRole('navigation', { name: 'Sub-categories' })).toBeNull()
   })
 })

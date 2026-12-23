@@ -1,4 +1,4 @@
-import type { CatalogItemSummary, ItemKind, ModelFamily, Tool } from '../api/catalog'
+import type { CatalogItemSummary, CategoryRead, ItemKind, ModelFamily, Tool } from '../api/catalog'
 
 export type KindPath = 'skills' | 'agents' | 'workflows'
 
@@ -107,4 +107,26 @@ export function groupByCategory(items: CatalogItemSummary[]): CategoryGroup[] {
 export function repositoryUrl(item: Pick<CatalogItemSummary, 'repo_full_name' | 'kind' | 'id'>) {
   const params = new URLSearchParams({ kind: item.kind, item: item.id })
   return `/repositories/${item.repo_full_name}?${params.toString()}`
+}
+
+const UNCATEGORIZED = 'uncategorized'
+/** Sub-category of the items that fit no other one in their category. */
+const GENERAL = 'general'
+
+/**
+ * Splits categories into those divided into sub-categories and the others, each with the largest
+ * first. Uncategorized items come last. A category whose items all fall in `general` has nothing
+ * to divide.
+ */
+export function splitCategories(categories: CategoryRead[]) {
+  const ranked = categories.toSorted(
+    (a, b) =>
+      Number(a.slug === UNCATEGORIZED) - Number(b.slug === UNCATEGORIZED) || b.count - a.count,
+  )
+  const isDivided = (category: CategoryRead) =>
+    category.subcategories.some(({ slug }) => slug !== GENERAL)
+  return {
+    divided: ranked.filter(isDivided),
+    whole: ranked.filter((category) => !isDivided(category)),
+  }
 }

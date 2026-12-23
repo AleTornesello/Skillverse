@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * List the categories of skills, agents or workflows, with item counts
-         * @description With filters, only categories holding a matching item are listed, and each count is the number of matching items.
+         * @description With filters, only categories holding a matching item are listed, and each count is the number of matching items. Categories that are divided also list their sub-categories.
          */
         get: operations["list_categories"];
         put?: never;
@@ -640,6 +640,8 @@ export interface components {
             name: string;
             /** Count */
             count: number;
+            /** Subcategories */
+            subcategories: components["schemas"]["SubcategoryRead"][];
         };
         /** CategoryStats */
         CategoryStats: {
@@ -1065,6 +1067,15 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** SubcategoryRead */
+        SubcategoryRead: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
         /**
          * Tool
          * @description The coding tool an item is written for, inferred from where it lives in the repo.
@@ -1242,6 +1253,8 @@ export interface operations {
         parameters: {
             query?: {
                 category?: string | null;
+                /** @description A sub-category of `category`, by slug */
+                subcategory?: string | null;
                 sort?: components["schemas"]["ItemListSort"];
                 /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
                 per_repo?: number | null;
@@ -1390,6 +1403,8 @@ export interface operations {
         parameters: {
             query?: {
                 category?: string | null;
+                /** @description A sub-category of `category`, by slug */
+                subcategory?: string | null;
                 sort?: components["schemas"]["ItemListSort"];
                 /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
                 per_repo?: number | null;
@@ -1540,6 +1555,8 @@ export interface operations {
         parameters: {
             query?: {
                 category?: string | null;
+                /** @description A sub-category of `category`, by slug */
+                subcategory?: string | null;
                 sort?: components["schemas"]["ItemListSort"];
                 /** @description Spread results across repositories: list items in rounds where each repository contributes at most this many, so one large repository cannot fill a page. Omit to list in plain sort order. */
                 per_repo?: number | null;

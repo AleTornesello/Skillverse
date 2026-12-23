@@ -115,6 +115,8 @@ class CatalogItemFields(BaseModel):
     name: str
     description: str
     category: str
+    # Slug within the category; `None` in categories that are not divided.
+    subcategory: str | None = None
     tags: list[str]
     tool: Tool
     model_family: ModelFamily
@@ -208,10 +210,19 @@ class RepositoryRead(RepositoryFields):
     indexed_at: datetime
 
 
+class SubcategoryRead(BaseModel):
+    slug: str
+    name: str
+    count: int = Field(ge=0)
+
+
 class CategoryRead(BaseModel):
     slug: str
     name: str
     count: int = Field(ge=0)
+    # Largest first, with `general` (items that fit no other one) last. Empty when the category
+    # is not divided.
+    subcategories: list[SubcategoryRead]
 
 
 class Page[T](BaseModel):

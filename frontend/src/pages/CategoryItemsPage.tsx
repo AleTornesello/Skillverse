@@ -1,6 +1,6 @@
 import { Navigate, useParams } from 'react-router'
 
-import { useItems } from '../api/catalog'
+import { useCategories, useItems } from '../api/catalog'
 import { BrowseHeader } from '../components/BrowseHeader'
 import { CardGridSkeleton } from '../components/CardGridSkeleton'
 import { ItemCard } from '../components/ItemCard'
@@ -8,6 +8,7 @@ import { Pagination } from '../components/Pagination'
 import { QueryState } from '../components/QueryState'
 import { BrowseToolbar } from '../features/browse/BrowseToolbar'
 import { SortSelect } from '../features/browse/SortSelect'
+import { SubcategoryFilter } from '../features/browse/SubcategoryFilter'
 import { useBrowseFilters } from '../features/browse/useBrowseFilters'
 import { categoryLabel, KIND_LABELS, kindFromPath, PATH_BY_KIND } from '../lib/catalog'
 import { effectiveSort, filtersQuery, hasCriteria, toQueryFilters } from '../lib/filters'
@@ -22,10 +23,13 @@ export function CategoryItemsPage() {
   const kind = kindFromPath(kindParam)
   const { filters, page, update, setPage, clearAll } = useBrowseFilters()
   const sort = effectiveSort(filters)
+  const queryFilters = toQueryFilters(filters)
+  const categories = useCategories(kind ?? 'skill', queryFilters)
   const items = useItems({
     kind: kind ?? 'skill',
     category,
-    ...toQueryFilters(filters),
+    subcategory: filters.sub,
+    ...queryFilters,
     sort,
     page,
     pageSize: PAGE_SIZE,
@@ -33,7 +37,7 @@ export function CategoryItemsPage() {
   })
 
   // The count is only meaningful for the whole category, not for a filtered list.
-  const total = hasCriteria(filters) ? undefined : items.data?.total
+  const total = hasCriteria(filters) || filters.sub ? undefined : items.data?.total
   usePageMeta(categoryMeta(kind ?? 'skill', category, total))
 
   if (kind === undefined) return <Navigate to="/" replace />
@@ -46,7 +50,10 @@ export function CategoryItemsPage() {
       <BrowseHeader
         crumbs={[
           { label: 'Home', to: '/' },
-          { label: labels.plural, to: `/${PATH_BY_KIND[kind]}${filtersQuery(filters)}` },
+          {
+            label: labels.plural,
+            to: `/${PATH_BY_KIND[kind]}${filtersQuery({ ...filters, sub: undefined })}`,
+          },
           { label: title },
         ]}
         title={`${title} ${plural}`}
@@ -64,6 +71,10 @@ export function CategoryItemsPage() {
           }}
         />
       </BrowseToolbar>
+      <SubcategoryFilter
+        category={categories.data?.items.find(({ slug }) => slug === category)}
+        filters={filters}
+      />
       <QueryState
         isPending={items.isPending}
         error={items.error}

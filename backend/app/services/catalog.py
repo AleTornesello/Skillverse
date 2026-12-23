@@ -10,10 +10,12 @@ from app.models.catalog import (
     ItemKind,
     Page,
     RepositoryRead,
+    SubcategoryRead,
 )
 from app.repositories.favorites import FavoriteRepository
-from app.repositories.items import ItemFilter, ItemRepository, ItemSort
+from app.repositories.items import CategoryCount, ItemFilter, ItemRepository, ItemSort
 from app.repositories.source_repositories import SourceRepositoryRepository
+from app.services.subcategories import GENERAL, subcategory_display_name
 
 _ACRONYMS = frozenset({"ai", "api", "cd", "ci", "llm", "qa", "seo", "sql", "ui", "ux"})
 
@@ -24,6 +26,24 @@ def category_display_name(slug: str) -> str:
         return slug
     first = words[0]
     return " ".join([first[:1].upper() + first[1:], *words[1:]])
+
+
+def _category_read(category: CategoryCount) -> CategoryRead:
+    # Largest first, then by slug; `general` is a leftover, so it always closes the list.
+    ranked = sorted(
+        category.subcategories.items(), key=lambda row: (row[0] == GENERAL, -row[1], row[0])
+    )
+    return CategoryRead(
+        slug=category.slug,
+        name=category_display_name(category.slug),
+        count=category.count,
+        subcategories=[
+            SubcategoryRead(
+                slug=slug, name=subcategory_display_name(category.slug, slug), count=count
+            )
+            for slug, count in ranked
+        ],
+    )
 
 
 class CatalogService:
@@ -64,11 +84,9 @@ class CatalogService:
             skip=(page - 1) * page_size,
             limit=page_size,
         )
-        categories = [
-            CategoryRead(slug=slug, name=category_display_name(slug), count=count)
-            for slug, count in rows
-        ]
-        return Page(items=categories, total=total, page=page, page_size=page_size)
+        return Page(
+            items=[_category_read(row) for row in rows], total=total, page=page, page_size=page_size
+        )
 
     async def list_items(
         self,
@@ -118,7 +136,7 @@ class CatalogService:
     async def category_slugs(self, kind: ItemKind, *, limit: int) -> list[str]:
         """Slugs of the categories that hold at least one item, in alphabetical order."""
         rows, _ = await self._items[kind].category_counts(ItemFilter(), skip=0, limit=limit)
-        return [slug for slug, _ in rows]
+        return [row.slug for row in rows]
 
     async def repository_names(self) -> list[str]:
         """Full names of every indexed repository."""

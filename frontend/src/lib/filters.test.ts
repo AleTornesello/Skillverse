@@ -43,6 +43,16 @@ describe('filters', () => {
     expect(filtersQuery({ updated: 'month' })).toBe('?updated=month')
   })
 
+  it('reads and writes the sub-category without counting it as a filter', () => {
+    expect(parseFilters(new URLSearchParams('sub=unit-tests-tdd')).sub).toBe('unit-tests-tdd')
+    expect(parseFilters(new URLSearchParams('sub=')).sub).toBeUndefined()
+    expect(parseFilters(new URLSearchParams('sub=a%20b')).sub).toBeUndefined()
+    expect(parseFilters(new URLSearchParams('sub=!qa')).sub).toBeUndefined()
+    expect(parseFilters(new URLSearchParams(`sub=${'x'.repeat(101)}`)).sub).toBeUndefined()
+    expect(filtersToParams({ q: 'lint', sub: 'qa' }).toString()).toBe('q=lint&sub=qa')
+    expect(hasCriteria({ sub: 'qa' })).toBe(false)
+  })
+
   it('reads stars and the per-project limit as positive whole numbers', () => {
     expect(parseFilters(new URLSearchParams('stars=100&per_repo=3'))).toMatchObject({
       stars: 100,

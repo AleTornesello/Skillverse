@@ -16,7 +16,7 @@ router = APIRouter(prefix="/categories", tags=["categories"])
     summary="List the categories of skills, agents or workflows, with item counts",
     description=(
         "With filters, only categories holding a matching item are listed, and each count is "
-        "the number of matching items."
+        "the number of matching items. Categories that are divided also list their sub-categories."
     ),
     operation_id="list_categories",
     responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse}},

@@ -14,6 +14,7 @@ import yaml
 
 from app.models.catalog import CatalogItemFields, ItemKind, ModelFamily, Tool, WorkflowDetails
 from app.services.categories import categorize
+from app.services.subcategories import subcategorize
 
 _MAX_NAME = 200
 _MAX_DESCRIPTION = 2_000
@@ -361,12 +362,14 @@ def parse_definition(path: str, text: str, candidate: Candidate) -> CatalogItemF
         if value is not None
     }
     name = name or _default_name(path, candidate.kind, body)
+    category = categorize(name)
     return CatalogItemFields(
         name=name,
         description=description or "",
         # From the name alone, so every item lands in the same fixed set of categories whatever
         # its frontmatter says (a `category:` key is kept in `frontmatter` only).
-        category=categorize(name),
+        category=category,
+        subcategory=subcategorize(category, name),
         # gh-aw workflows name their tags `labels`.
         tags=_tags(frontmatter.get("tags", frontmatter.get("labels"))),
         tool=candidate.tool,

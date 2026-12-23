@@ -27,6 +27,7 @@ def item(
     name: str,
     *,
     category: str = "qa",
+    subcategory: str | None = None,
     repo: str = "acme/tools",
     family: ModelFamily = ModelFamily.CLAUDE,
     age_days: int = 0,
@@ -39,6 +40,7 @@ def item(
         name=name,
         description=f"{name} description",
         category=category,
+        subcategory=subcategory,
         tags=[],
         tool=Tool.CLAUDE_CODE,
         model_family=family,
@@ -140,8 +142,8 @@ def test_list_agent_categories(api: TestClient) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "items": [
-            {"slug": "bug-hunting", "name": "Bug hunting", "count": 1},
-            {"slug": "qa", "name": "QA", "count": 3},
+            {"slug": "bug-hunting", "name": "Bug hunting", "count": 1, "subcategories": []},
+            {"slug": "qa", "name": "QA", "count": 3, "subcategories": []},
         ],
         "total": 2,
         "page": 1,
@@ -159,7 +161,69 @@ def test_categories_count_only_matching_items(api: TestClient) -> None:
     response = api.get("/api/v1/categories", params={"kind": "agent", "q": "tester"})
 
     assert response.status_code == 200
-    assert response.json()["items"] == [{"slug": "qa", "name": "QA", "count": 2}]
+    assert [(c["slug"], c["count"]) for c in response.json()["items"]] == [("qa", 2)]
+
+
+@pytest.fixture
+async def divided(
+    data: tuple[dict[ItemKind, FakeItemRepository], FakeSourceRepositoryRepository],
+) -> None:
+    items = data[0][ItemKind.SKILL]
+    for name, subcategory in [
+        ("run-tests", "general"),
+        ("write-tests", "general"),
+        ("e2e", "end-to-end-browser"),
+        ("flaky", "regression-coverage"),
+        ("coverage", "regression-coverage"),
+    ]:
+        await items.upsert(item(name, category="testing", subcategory=subcategory))
+    # The same slug in another category.
+    await items.upsert(item("misc", category="design", subcategory="general"))
+
+
+@pytest.mark.usefixtures("divided")
+def test_categories_list_their_subcategories_largest_first_and_general_last(
+    api: TestClient,
+) -> None:
+    response = api.get("/api/v1/categories", params={"kind": "skill"})
+
+    testing = next(c for c in response.json()["items"] if c["slug"] == "testing")
+    assert testing == {
+        "slug": "testing",
+        "name": "Testing",
+        "count": 5,
+        "subcategories": [
+            {"slug": "regression-coverage", "name": "Regression & coverage", "count": 2},
+            {"slug": "end-to-end-browser", "name": "End-to-end & browser", "count": 1},
+            {"slug": "general", "name": "General", "count": 2},
+        ],
+    }
+
+
+@pytest.mark.usefixtures("divided")
+def test_list_skills_of_a_subcategory(api: TestClient) -> None:
+    params = {"category": "testing", "subcategory": "general"}
+
+    body = api.get("/api/v1/skills", params=params).json()
+
+    assert names(body) == ["run-tests", "write-tests"]
+    assert body["total"] == 2
+
+
+def test_list_skills_of_an_unknown_subcategory_is_empty(api: TestClient) -> None:
+    params = {"category": "testing", "subcategory": "nope"}
+
+    response = api.get("/api/v1/skills", params=params)
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+
+
+def test_list_skills_rejects_an_oversized_subcategory(api: TestClient) -> None:
+    response = api.get("/api/v1/skills", params={"subcategory": "x" * 101})
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
 
 
 def test_categories_filter_by_repository_and_activity(api: TestClient) -> None:
@@ -260,7 +324,7 @@ def test_list_agents_filter_by_min_stars(api: TestClient) -> None:
 def test_categories_filter_by_min_stars(api: TestClient) -> None:
     response = api.get("/api/v1/categories", params={"kind": "agent", "min_stars": 100})
 
-    assert response.json()["items"] == [{"slug": "qa", "name": "QA", "count": 1}]
+    assert [(c["slug"], c["count"]) for c in response.json()["items"]] == [("qa", 1)]
 
 
 def test_list_agents_rejects_negative_min_stars(api: TestClient) -> None:

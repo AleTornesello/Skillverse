@@ -1,4 +1,9 @@
-import type { CatalogItemRead, CatalogItemSummary, RepositoryRead } from '../api/catalog'
+import type {
+  CatalogItemRead,
+  CatalogItemSummary,
+  CategoryRead,
+  RepositoryRead,
+} from '../api/catalog'
 
 export function summary(overrides: Partial<CatalogItemSummary> = {}): CatalogItemSummary {
   return {
@@ -75,4 +80,22 @@ export const repository: RepositoryRead = {
   agents_count: 2,
   workflows_count: 0,
   indexed_at: '2026-12-01T00:00:00Z',
+}
+
+/** A category that is not divided into sub-categories, unless given some. */
+export function category(slug: string, overrides: Partial<CategoryRead> = {}): CategoryRead {
+  return { slug, name: slug, count: 1, subcategories: [], ...overrides }
+}
+
+/** The testing category: 6 items in two sub-categories and `general`. */
+export function testingCategory(): CategoryRead {
+  return category('testing', {
+    name: 'Testing',
+    count: 6,
+    subcategories: [
+      { slug: 'unit-tests-tdd', name: 'Unit tests & TDD', count: 3 },
+      { slug: 'qa', name: 'QA', count: 1 },
+      { slug: 'general', name: 'General', count: 2 },
+    ],
+  })
 }

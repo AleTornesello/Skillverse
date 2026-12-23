@@ -36,6 +36,15 @@ class SearchRange:
     queries: frozenset[int] | None = None
 
 
+def ensure_scan_configured(settings: Settings) -> str:
+    """The GitHub token scans use; raises when there is none."""
+    if settings.github_token is None or not settings.github_token.get_secret_value():
+        raise ScanNotConfiguredError(
+            "GITHUB_TOKEN is required: GitHub code search rejects anonymous calls"
+        )
+    return settings.github_token.get_secret_value()
+
+
 async def run_scan(
     db: AsyncDatabase[MongoDocument],
     settings: Settings,
@@ -43,14 +52,8 @@ async def run_scan(
     force: bool,
     search: SearchRange = SearchRange(),
 ) -> IndexJobStatus:
-    if settings.github_token is None or not settings.github_token.get_secret_value():
-        raise ScanNotConfiguredError(
-            "GITHUB_TOKEN is required: GitHub code search rejects anonymous calls"
-        )
-
-    http = GitHubClient.create_http_client(
-        settings.github_api_url, settings.github_token.get_secret_value()
-    )
+    token = ensure_scan_configured(settings)
+    http = GitHubClient.create_http_client(settings.github_api_url, token)
     try:
         indexer = IndexerService(
             github=GitHubClient(

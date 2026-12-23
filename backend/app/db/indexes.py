@@ -31,6 +31,18 @@ def _item_indexes() -> list[IndexModel]:
         ),
         # Browse by category (and the category facet), sorted by name or recency.
         IndexModel([("is_primary", ASCENDING), ("category", ASCENDING), ("name", ASCENDING)]),
+        # Browse by sub-category in the default order (most popular), and the counts per category
+        # and sub-category. Other orders sort the few items of one sub-category in memory.
+        IndexModel(
+            [
+                ("is_primary", ASCENDING),
+                ("category", ASCENDING),
+                ("subcategory", ASCENDING),
+                ("repo_stars", DESCENDING),
+                ("last_activity_at", DESCENDING),
+                ("_id", ASCENDING),
+            ]
+        ),
         IndexModel(
             [("is_primary", ASCENDING), ("category", ASCENDING), ("indexed_at", DESCENDING)]
         ),

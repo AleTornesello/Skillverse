@@ -116,6 +116,11 @@ categories (`testing`, `security`, `frontend`, `agent-workflows`, …; see
 Spanish, Portuguese and Turkish words are translated) and matched against each category's
 keywords. When no category clearly wins, the item stays `uncategorized` rather than being guessed.
 A `category:` key in the frontmatter is kept in `frontmatter` but no longer decides the category.
+
+Large categories are divided further, again by name, into sub-categories (`testing` into
+`unit-tests-tdd`, `end-to-end-browser`, …; see `backend/app/services/subcategories.py`). Items that fit
+none go to `general`; categories without clear divisions, such as `games`, have no sub-categories.
+After changing either list, add a migration that calls `refresh_categories`, as `0010` does.
 Repositories whose head commit has not changed since the last scan are skipped, and items whose file was deleted are removed. Every run is recorded in `index_jobs`, with one trace per query (`query_traces`): its state (`pending`, `running`, `succeeded`, `partial` when the rate limit stopped it, `failed`, or `skipped` when the scan ended or had enough repositories before its turn), times, result pages read, matches on GitHub, new repositories and error. Traces are saved as each query starts and ends.
 
 Code search requires a GitHub token (`GITHUB_TOKEN`, no scopes needed). Run one scan with:
@@ -136,8 +141,8 @@ For now the trigger is a cron job, for example every two hours:
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/categories?kind=agent\|skill\|workflow` | Categories with item counts |
-| `GET /api/v1/agents`, `GET /api/v1/skills`, `GET /api/v1/workflows` | Paginated list; filters `category`, `model_family`, `q`; `sort`; `per_repo` spreads results so one repository cannot fill a page |
+| `GET /api/v1/categories?kind=agent\|skill\|workflow` | Categories and their sub-categories, with item counts |
+| `GET /api/v1/agents`, `GET /api/v1/skills`, `GET /api/v1/workflows` | Paginated list; filters `category`, `subcategory`, `model_family`, `q`; `sort`; `per_repo` spreads results so one repository cannot fill a page |
 | `GET /api/v1/{agents,skills,workflows}/{id}` | One item with its full text (workflows also carry `workflow`: triggers, engine, tools…) |
 | `GET /api/v1/{agents,skills,workflows}/{id}/download` | The item's file (a zip of a skill's folder) |
 | `GET /api/v1/repositories/{owner}/{name}` | Project detail |

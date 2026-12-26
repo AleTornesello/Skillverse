@@ -7,7 +7,9 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 
+from app.api.request_logging import RequestLoggingMiddleware
 from app.core.config import Settings
 from app.core.errors import NotFoundError, SourceUnavailableError
 from app.core.logging import JsonFormatter
@@ -149,3 +151,25 @@ def test_an_error_after_the_answer_started_cuts_the_connection(
         api.get("/api/v1/test/broken-stream")
 
     assert _only(lines)[1]["message"] == "request failed"
+
+
+async def test_a_visitor_who_leaves_before_the_answer_is_not_logged(
+    lines: pytest.LogCaptureFixture,
+) -> None:
+    async def silent_app(scope: Scope, receive: Receive, send: Send) -> None:
+        return None
+
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request"}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope: Scope = {"type": "http", "method": "GET", "path": "/api/v1/health", "headers": []}
+
+    await RequestLoggingMiddleware(silent_app)(scope, receive, send)
+
+    assert sent == []
+    assert [r for r in lines.records if r.name == LOGGER] == []

@@ -3,9 +3,11 @@ import re
 import struct
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pymongo.errors import PyMongoError
 
 from app.api.dependencies import get_catalog_service
 from app.api.pages import OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, SEO_END, SEO_START
@@ -319,3 +321,29 @@ def test_preview_image_fits_whatsapp_and_telegram() -> None:
     assert len(data) < 300 * 1024
     assert (width, height) == (OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT)
     assert width >= 300 and width / height <= 4
+
+
+class BrokenCatalog(CatalogService):
+    """MongoDB is down: every lookup fails."""
+
+    async def list_items(self, *_: object, **__: object) -> Any:
+        raise PyMongoError("down")
+
+    async def get_repository(self, *_: object, **__: object) -> Any:
+        raise PyMongoError("down")
+
+
+def test_pages_fall_back_when_the_database_is_down(settings: Settings, data: Data) -> None:
+    items, repositories = data
+    app = create_app(settings)
+    app.dependency_overrides[get_catalog_service] = lambda: BrokenCatalog(
+        items=items,  # type: ignore[arg-type]
+        repositories=repositories,  # type: ignore[arg-type]
+    )
+    client = TestClient(app)
+
+    category = client.get("/agents/categories/qa")
+    repository = client.get("/repositories/acme/tools")
+
+    assert meta(category.text, "og:title") == "AI agents by category"
+    assert meta(repository.text, "og:title") == "Discover AI agents and skills from GitHub"

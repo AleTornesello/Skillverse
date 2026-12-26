@@ -593,3 +593,8 @@ def test_subcategories_are_ranked_by_size_then_slug_with_general_last() -> None:
     ranked = _category_read(category)
 
     assert [sub.slug for sub in ranked.subcategories] == ["a", "b", "general"]
+
+
+@pytest.mark.parametrize("slug", ["", "-", "--"])
+def test_category_display_name_of_a_slug_without_words_is_the_slug(slug: str) -> None:
+    assert category_display_name(slug) == slug

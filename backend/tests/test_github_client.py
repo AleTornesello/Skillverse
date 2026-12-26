@@ -312,3 +312,19 @@ async def test_calls_are_spaced_out() -> None:
 
     # The third call took longer than the interval, so the fourth did not wait.
     assert starts == [1_000.0, 1_001.0, 1_002.0, 1_004.0]
+
+
+@respx.mock
+@pytest.mark.parametrize("reset", [None, "soon"])
+async def test_rate_limit_without_a_usable_reset_time_waits_about_a_minute(
+    github: GitHubClient, sleep: RecordingSleep, reset: str | None
+) -> None:
+    headers = {"X-RateLimit-Remaining": "0"} | (
+        {} if reset is None else {"X-RateLimit-Reset": reset}
+    )
+    respx.get(f"{BASE}/repos/o/r").mock(return_value=httpx.Response(403, headers=headers))
+
+    with pytest.raises(GitHubRateLimitError) as error:
+        await github.get_repository("o/r")
+
+    assert "retry in 61s" in str(error.value)

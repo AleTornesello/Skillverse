@@ -1365,3 +1365,26 @@ async def test_repository_that_ran_out_of_time_is_retried_after_other_progress(
     assert status is IndexJobStatus.PARTIAL
     job = world.jobs.jobs["2" if earlier == "unchanged" else "1"]
     assert job.progress.pending_repositories == ["a/2"]
+
+
+@respx.mock
+async def test_a_truncated_tree_is_logged_and_still_indexed(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    mock_search(("acme/tools", False))
+    mock_repository("acme/tools", "sha1", {"skills/pdf/SKILL.md": SKILL})
+    respx.get(f"{BASE}/repos/acme/tools/git/trees/sha1").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "sha": "sha1",
+                "truncated": True,
+                "tree": [{"path": "skills/pdf/SKILL.md", "type": "blob", "sha": "b1", "size": 10}],
+            },
+        )
+    )
+
+    await world.indexer().run()
+
+    assert "repository tree truncated" in caplog.messages
+    assert len(world.items[ItemKind.SKILL].documents) == 1

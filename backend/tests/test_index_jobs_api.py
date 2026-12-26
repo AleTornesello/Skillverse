@@ -8,6 +8,7 @@ from pydantic import SecretStr
 import app.api.index_jobs
 from app.api.dependencies import get_current_user, get_index_job_service
 from app.core.config import Settings
+from app.core.errors import ScanRunningError
 from app.core.permissions import Role, permissions_of
 from app.main import create_app
 from app.models.auth import UserRead
@@ -449,3 +450,33 @@ def test_scan_options_list_the_queries_and_limits(admin_client: TestClient) -> N
         "max_page_size": 100,
         "max_results": 1000,
     }
+
+
+async def test_a_running_scan_blocks_another_with_a_clear_message(
+    jobs: FakeIndexJobRepository,
+) -> None:
+    recent = job(IndexJobStatus.RUNNING, None).model_copy(
+        update={"started_at": datetime.now(UTC) - timedelta(minutes=1)}
+    )
+    await jobs.create(recent)
+
+    with pytest.raises(ScanRunningError) as error:
+        await IndexJobService(jobs).ensure_no_scan_running()  # type: ignore[arg-type]
+
+    assert error.value.message == "A scan is already running. Wait until it finishes"
+
+
+@pytest.mark.parametrize(
+    ("minutes_ago", "status"),
+    [(10, IndexJobStatus.RUNNING), (1, IndexJobStatus.SUCCEEDED)],
+    ids=["one the host killed long ago", "one that has finished"],
+)
+async def test_other_scans_do_not_block_a_new_one(
+    jobs: FakeIndexJobRepository, minutes_ago: int, status: IndexJobStatus
+) -> None:
+    other = job(status, None).model_copy(
+        update={"started_at": datetime.now(UTC) - timedelta(minutes=minutes_ago)}
+    )
+    await jobs.create(other)
+
+    await IndexJobService(jobs).ensure_no_scan_running()  # type: ignore[arg-type]

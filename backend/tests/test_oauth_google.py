@@ -13,6 +13,7 @@ from app.integrations.oauth.registry import build_oauth_providers
 
 TOKEN_URL = GoogleProvider.token_endpoint
 USERINFO_URL = GoogleProvider.userinfo_endpoint
+NO_TOKEN_MESSAGE = "Google did not return an access token"  # noqa: S105
 
 
 @pytest.fixture
@@ -114,3 +115,41 @@ def test_registry_offers_only_configured_providers() -> None:
     assert build_oauth_providers(base) == {}
     assert list(build_oauth_providers(configured)) == ["google"]
     assert build_oauth_providers(without_secret) == {}
+
+
+async def _exchange(google: GoogleProvider) -> str:
+    async with httpx.AsyncClient() as http:
+        return await google.exchange_code(
+            http, code="c0de", redirect_uri="https://site.example/cb", code_verifier="ver"
+        )
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (
+            httpx.Response(200, json={"token_type": "Bearer"}),
+            "Google did not return an access token",
+        ),
+        (httpx.Response(200, json={"access_token": ""}), "Google did not return an access token"),
+        (httpx.Response(400, json={"error": "invalid_grant"}), "Google refused the sign-in"),
+        (httpx.Response(200, text="<html>"), "Google sent an unreadable response"),
+        (httpx.Response(200, json=["not", "an", "object"]), "Google sent an unreadable response"),
+        (httpx.ConnectError("down"), "Could not reach Google"),
+    ],
+    ids=["no token", "empty token", "refused", "not json", "not an object", "unreachable"],
+)
+async def test_a_failing_provider_ends_the_sign_in_with_a_clear_error(
+    google: GoogleProvider, response: httpx.Response | Exception, message: str
+) -> None:
+    route = respx.post(TOKEN_URL)
+    if isinstance(response, Exception):
+        route.mock(side_effect=response)
+    else:
+        route.mock(return_value=response)
+
+    with pytest.raises(OAuthError) as error:
+        await _exchange(google)
+
+    assert error.value.message == message

@@ -8,6 +8,7 @@ INDEX_JOBS = "index_jobs"
 USERS = "users"
 SESSIONS = "sessions"
 FAVORITES = "favorites"
+RATE_LIMITS = "rate_limits"
 
 ITEM_COLLECTIONS = (SKILLS, AGENTS, WORKFLOWS)
 SCHEMA_MIGRATIONS = "schema_migrations"

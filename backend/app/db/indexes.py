@@ -126,6 +126,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)]),
         IndexModel([("user_id", ASCENDING), ("kind", ASCENDING), ("created_at", DESCENDING)]),
     ],
+    collections.RATE_LIMITS: [
+        IndexModel([("key", ASCENDING)], unique=True),
+        # Past counters are deleted by MongoDB.
+        IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0),
+    ],
 }
 
 

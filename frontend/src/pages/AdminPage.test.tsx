@@ -38,6 +38,18 @@ describe('AdminPage', () => {
     expect(router.state.location.pathname).toBe('/admin/reports')
   })
 
+  it('switches sections from the dropdown of narrow screens', async () => {
+    const router = openAs(['index-jobs:read', 'reports:manage'], '/admin')
+
+    const select = await screen.findByRole('combobox', { name: 'Admin section' })
+    expect(select).toHaveDisplayValue('Index jobs')
+    fireEvent.change(select, { target: { value: '/admin/reports' } })
+
+    expect(await screen.findByRole('heading', { name: 'Reports' })).toBeInTheDocument()
+    expect(select).toHaveDisplayValue('Reports')
+    expect(router.state.location.pathname).toBe('/admin/reports')
+  })
+
   it('lists only the sections the user may open', async () => {
     const router = openAs(['reports:manage'], '/admin')
 
@@ -50,6 +62,7 @@ describe('AdminPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('does not have access')
     expect(await menu()).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveDisplayValue('Choose a section')
   })
 
   it('is closed to normal users', async () => {

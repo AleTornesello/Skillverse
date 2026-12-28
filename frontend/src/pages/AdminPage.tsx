@@ -2,6 +2,7 @@ import { Navigate, Outlet, useMatch } from 'react-router'
 
 import { useCurrentUser } from '../api/auth'
 import { AdminMenu } from '../features/admin/AdminMenu'
+import { AdminMenuSelect } from '../features/admin/AdminMenuSelect'
 import { adminSections } from '../lib/admin'
 
 /**
@@ -30,6 +31,7 @@ export function AdminPage() {
       </div>
       <div className="admin">
         <AdminMenu sections={sections} />
+        <AdminMenuSelect sections={sections} />
         <div className="admin__content">
           <Outlet />
         </div>

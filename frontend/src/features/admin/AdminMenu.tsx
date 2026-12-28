@@ -2,7 +2,7 @@ import { NavLink } from 'react-router'
 
 import type { AdminSection } from '../../lib/admin'
 
-/** The admin page's menu: on the left, or above the content on narrow screens. */
+/** The admin page's menu, on the left. Narrow screens show `AdminMenuSelect` instead. */
 export function AdminMenu({ sections }: Readonly<{ sections: AdminSection[] }>) {
   return (
     <nav className="admin-menu" aria-label="Admin">

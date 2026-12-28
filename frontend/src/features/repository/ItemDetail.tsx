@@ -5,6 +5,7 @@ import { FavoriteButton } from '../../components/FavoriteButton'
 import { ModelBadges } from '../../components/ModelBadges'
 import { QueryState } from '../../components/QueryState'
 import { StaleNotice } from '../../components/StaleNotice'
+import { ReportButton } from '../itemReports/ReportButton'
 import { InstallPanel } from './InstallPanel'
 import { ItemDetailSkeleton, MarkdownSkeletonLines } from './ItemDetailSkeleton'
 import { WorkflowDetailsList } from './WorkflowDetailsList'
@@ -40,7 +41,10 @@ export function ItemDetail({ kind, id }: Readonly<{ kind: ItemKind; id: string }
             </p>
             <div className="item-detail__title-row">
               <h2 id="item-detail-title">{item.name}</h2>
-              <FavoriteButton kind={kind} id={item.id} name={item.name} variant="labelled" />
+              <div className="item-detail__actions">
+                <FavoriteButton kind={kind} id={item.id} name={item.name} variant="labelled" />
+                <ReportButton key={item.id} kind={kind} id={item.id} name={item.name} />
+              </div>
             </div>
             {item.description && <p className="item-detail__description">{item.description}</p>}
             <ModelBadges {...item} />

@@ -32,6 +32,16 @@ export function PrivacyPage() {
         errors, on the basis of the operator&apos;s legitimate interest (GDPR art. 6(1)(f)).
       </p>
 
+      <h2>If you report an item</h2>
+      <p>
+        You can report a problem with an agent, skill or workflow without an account. Skillverse
+        stores the reason you pick, the details you write and the date; please do not put personal
+        data in the details. If you are signed in, the report is linked to your account. To stop
+        abuse, your IP address is turned into a scrambled code (a keyed hash) that counts how many
+        reports it sent in the last hour. The code is not stored with the report. This rests on the
+        operator&apos;s legitimate interest in keeping the catalog safe (GDPR art. 6(1)(f)).
+      </p>
+
       <h2>If you create an account</h2>
       <p>Creating an account is optional. If you do, Skillverse stores:</p>
       <ul>
@@ -60,6 +70,14 @@ export function PrivacyPage() {
       <h2>How long data is kept</h2>
       <ul>
         <li>Your account and your favorites are kept until you delete them.</li>
+        <li>
+          Reports sent while signed in are deleted with your account. Reports sent without an
+          account are kept as long as they help review the catalog.
+        </li>
+        <li>
+          The scrambled code of your IP address is deleted automatically shortly after the hour it
+          counts ends.
+        </li>
         <li>
           A sign-in session ends when you sign out, or after 30 days at the latest, and is then
           deleted.

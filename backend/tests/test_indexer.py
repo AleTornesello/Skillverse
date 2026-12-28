@@ -1295,7 +1295,7 @@ async def test_scan_records_its_search_parameters(world: World) -> None:
 
     assert [job.search_params for job in world.jobs.jobs.values()] == [
         SearchParams(queries=None, start_page=None, pages=2, page_size=50),
-        SearchParams(queries=[0, 2], start_page=3, pages=4, page_size=100),
+        SearchParams(queries=["q0", "q2"], start_page=3, pages=4, page_size=100),
     ]
 
 

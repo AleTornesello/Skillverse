@@ -67,6 +67,10 @@ class ScanRunningError(ConflictError):
     code = "scan_running"
 
 
+class ScanQueryExistsError(ConflictError):
+    code = "scan_query_exists"
+
+
 class UsernameTakenError(ConflictError):
     code = "username_taken"
 

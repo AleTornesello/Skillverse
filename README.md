@@ -35,10 +35,9 @@ cd frontend && npm install && npm run dev
 
 ## GitHub scanner
 
-The scanner discovers public repositories with GitHub code search "dorks" (default:
-`path:.claude/agents`, `filename:SKILL.md` and `path:.github/workflows extension:md`, configurable
-with `GITHUB_SCAN_QUERIES`), then reads
-each repository's tree at the head of its default branch and indexes:
+The scanner discovers public repositories with GitHub code search "dorks", which admins manage (see
+[Scan queries](#scan-queries); a new site starts with `path:.claude/agents`, `filename:SKILL.md` and
+`path:.github/workflows extension:md`), then reads each repository's tree at the head of its default branch and indexes:
 
 - **skills**: every `SKILL.md` file;
 - **agents**: Markdown files inside an `agents/` directory (e.g. `.claude/agents/*.md`,
@@ -50,7 +49,7 @@ each repository's tree at the head of its default branch and indexes:
   model family follows the engine (Copilot when none is set). Files in subfolders such as
   `shared/` are imports, not workflows, and are skipped.
 
-Each query may fill an equal part of `GITHUB_MAX_REPOSITORIES_PER_SCAN` (what one leaves unused
+Each enabled query may fill an equal part of `GITHUB_MAX_REPOSITORIES_PER_SCAN` (what one leaves unused
 goes to the next), so a query with many results cannot crowd out the others.
 
 Scans are small and frequent. Each one reads `GITHUB_SEARCH_MAX_PAGES` (default 2) pages of 50
@@ -84,10 +83,9 @@ continue from there), `pages` per query (1 to 10) and `page_size` (1 to 100, def
 allows ten searches a minute, so many pages leave less of the time budget for indexing; what is
 left waits for the next scan. `GITHUB_MAX_REPOSITORIES_PER_SCAN` still applies.
 
-`queries` limits the scan to some of the queries, by their index (from 0) in `GITHUB_SCAN_QUERIES`.
-Repeat it to pick several: `?queries=0&queries=2`. With the default queries, 0 is
-`path:.claude/agents`, 1 is `filename:SKILL.md` and 2 is `path:.github/workflows extension:md`. The
-other queries keep their items and their position.
+`queries` limits the scan to some of the enabled queries, by their id in `GET /api/v1/scan-queries`.
+Repeat it to pick several: `?queries=<id>&queries=<id>`. The other queries keep their items and
+their position.
 
 Admins can start the same kind of scan, with the same parameters, from the **Start a scan** form at
 `/admin/index-jobs`. It needs `GITHUB_TOKEN` but not `CRON_SECRET`. The API answers at once and the
@@ -95,11 +93,26 @@ scan runs in the background; it is refused while another scan runs.
 
 Only files that match at least one query are indexed: each file path is checked against the
 `path:`, `filename:` and `extension:` qualifiers of the queries (`-path:` excludes, `path:/x` is
-anchored at the root). With `GITHUB_SCAN_QUERIES=path:.claude/agents`, for example, only agents
+anchored at the root). With `path:.claude/agents` as the only query, for example, only agents
 under `.claude/agents/` are indexed, not the repository's other skills and agents. Terms that a
-path cannot answer (free text, `language:`…) are ignored. When the queries change, the next scan
-removes items that no longer match, and repositories left with no items; the following scans
-re-index every repository as they find it.
+path cannot answer (free text, `language:`…) are ignored.
+
+### Scan queries
+
+Admins add, edit, disable and remove the queries at `/admin/scan-queries`. They are stored in
+`scan_queries` and apply from the next scan on:
+
+- **disabled** queries are not searched, but the items they found stay, and enabling one continues
+  where it stopped;
+- when a query is **edited or removed**, the next scan deletes the items that no query, enabled or
+  not, matches any more, and the repositories left without items;
+- when a query is **added, edited or removed**, the following scans re-index every repository as they
+  find it.
+
+A scan does not run without an enabled query. `GITHUB_SCAN_QUERIES`, which used to hold the queries,
+is no longer read: migration `0011` copies it to the database when the API starts, or stores the
+default queries if it is not set. Delete the variable after that. `python -m app.scan` does not apply
+migrations, so start the API, or run `python -m app.migrate`, before the first scan of a new database.
 
 The same definition is often committed once per tool (`.claude/skills/x/SKILL.md`,
 `.cursor/skills/x/SKILL.md`, `.opencode/skills/x/SKILL.md`). Copies in the same repository with
@@ -160,6 +173,8 @@ two hours:
 | `GET /api/v1/index-jobs` | Every scan with its status, counts, error and the trace of each query, newest first (admins only) |
 | `GET /api/v1/index-jobs/options` | Queries, defaults and limits to start a scan with (admins only) |
 | `POST /api/v1/index-jobs/manual` | Starts a scan in the background: `start_page`, `pages`, `page_size`, `queries` (admins only) |
+| `GET /api/v1/scan-queries`, `POST /api/v1/scan-queries` | Lists the scan queries, or adds one: `query`, `enabled` (admins only) |
+| `PATCH /api/v1/scan-queries/{id}`, `DELETE /api/v1/scan-queries/{id}` | Edits, enables or disables a scan query, or removes it (admins only) |
 | `POST /api/v1/reports` | Reports a problem with an item: `kind`, `item_id`, `reason` (`malicious`, `broken`, `misleading`, `inappropriate`, `copyright`) and an optional `message` of up to 200 characters. Needs no account; 10 an hour per IP address |
 | `GET /api/v1/reports` | Every report, last sent first (admins only) |
 | `PUT /api/v1/reports/{id}/read`, `DELETE /api/v1/reports/{id}/read` | Marks a report as read, or as unread (admins only) |
@@ -198,8 +213,8 @@ user-only actions that will come later.
   `CurrentUserDep` gives the user or `None` where sign-in only changes the answer. In the web app,
   wrap a route's element in `<RequireAuth>` to send anonymous visitors to `/login`.
 - **Roles**: every account is a `user`; an operator can make it an `admin`, who also sees every
-  index job, and starts scans, at `/admin/index-jobs`, and reads reports at `/admin/reports`. Both
-  are sections of the admin page, `/admin` (linked in the account menu); its menu shows the ones
+  index job, and starts scans, at `/admin/index-jobs`, manages the scan queries at
+  `/admin/scan-queries`, and reads reports at `/admin/reports`. They are sections of the admin page, `/admin` (linked in the account menu); its menu shows the ones
   the user's permissions allow, listed in `frontend/src/lib/admin.ts`. The role and its permissions are in
   `GET /api/v1/auth/me`. To change a role (it applies at once, no new sign-in needed), run this
   against the site's database:
@@ -298,7 +313,6 @@ Environment variables (Project Settings → Environment Variables):
 | `GITHUB_SCAN_TIME_BUDGET_SECONDS` | recommended | `240` |
 | `GITHUB_MAX_BACKOFF_SECONDS` | recommended | `30` |
 | `GITHUB_RATE_LIMIT_RESERVE` | no | `500` |
-| `GITHUB_SCAN_QUERIES` | no | `path:.claude/agents,filename:SKILL.md,path:.github/workflows extension:md` |
 | `GITHUB_SEARCH_MAX_PAGES` | no | `2` |
 | `GITHUB_MAX_REPOSITORIES_PER_SCAN` | no | `200` |
 | `GITHUB_MAX_FILE_BYTES` | no | `262144` |

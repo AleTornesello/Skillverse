@@ -99,6 +99,10 @@ INDEXES: dict[str, list[IndexModel]] = {
         # Last finished scan (shown in the web app's top bar).
         IndexModel([("status", ASCENDING), ("finished_at", DESCENDING)]),
     ],
+    collections.SCAN_QUERIES: [
+        # The same query twice would only spend the rate limit. Lists follow `_id`.
+        IndexModel([("query", ASCENDING)], unique=True),
+    ],
     collections.USERS: [
         # Sign-in by username, case-insensitive.
         IndexModel([("username_key", ASCENDING)], unique=True),

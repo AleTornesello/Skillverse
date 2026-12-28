@@ -17,8 +17,9 @@ function numberIn(value: string): number | undefined {
 /** Which queries a scan searches, and which result pages it reads. */
 export function StartScanForm({ options, onStarted }: Readonly<StartScanFormProps>) {
   const start = useStartScan()
-  const all = options.queries.map((_, index) => index)
-  const [queries, setQueries] = useState(all)
+  // The ones left out, so a query added since the options were first loaded starts out picked.
+  const [excluded, setExcluded] = useState<string[]>([])
+  const queries = options.queries.map(({ id }) => id).filter((id) => !excluded.includes(id))
   const [startPage, setStartPage] = useState('')
   const [pages, setPages] = useState('')
   const [pageSize, setPageSize] = useState('')
@@ -28,17 +29,15 @@ export function StartScanForm({ options, onStarted }: Readonly<StartScanFormProp
   )
   const lastPage = Math.max(Math.floor(options.max_results / size), 1)
 
-  function toggle(index: number, checked: boolean) {
-    setQueries((current) =>
-      all.filter((other) => (other === index ? checked : current.includes(other))),
-    )
+  function toggle(id: string, checked: boolean) {
+    setExcluded((current) => (checked ? current.filter((other) => other !== id) : [...current, id]))
   }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     start.mutate(
       {
-        queries: queries.length === all.length ? undefined : queries,
+        queries: queries.length === options.queries.length ? undefined : queries,
         startPage: numberIn(startPage),
         pages: numberIn(pages),
         pageSize: numberIn(pageSize),
@@ -51,13 +50,13 @@ export function StartScanForm({ options, onStarted }: Readonly<StartScanFormProp
     <form onSubmit={submit}>
       <fieldset className="start-scan__queries">
         <legend>Queries to search</legend>
-        {options.queries.map((query, index) => (
-          <label key={query} className="checkbox">
+        {options.queries.map(({ id, query }) => (
+          <label key={id} className="checkbox">
             <input
               type="checkbox"
-              checked={queries.includes(index)}
+              checked={queries.includes(id)}
               onChange={(event) => {
-                toggle(index, event.target.checked)
+                toggle(id, event.target.checked)
               }}
             />
             <code>{query}</code>

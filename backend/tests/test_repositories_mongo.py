@@ -12,7 +12,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from pymongo.errors import PyMongoError
 
 from app.core.config import Settings
-from app.core.errors import ConflictError, UsernameTakenError
+from app.core.errors import ConflictError, ScanQueryExistsError, UsernameTakenError
 from app.core.permissions import Role
 from app.db.client import MongoDocument
 from app.db.indexes import ensure_indexes
@@ -38,12 +38,14 @@ from app.models.index_job import (
     SearchPosition,
 )
 from app.models.reports import ReportDocument, ReportReason
+from app.models.scan_queries import ScanQueryDocument
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import CategoryCount, ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
 from app.repositories.rate_limits import RateLimitRepository
 from app.repositories.reports import ReportRepository
+from app.repositories.scan_queries import ScanQueryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.repositories.users import UserRepository
@@ -421,7 +423,7 @@ async def test_last_finished_index_job_skips_failed_and_running(
 async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocument]) -> None:
     jobs = IndexJobRepository(db)
     assert await jobs.list_newest(skip=0, limit=10) == ([], 0)
-    params = SearchParams(queries=[0], start_page=None, pages=2, page_size=50)
+    params = SearchParams(queries=["filename:SKILL.md"], start_page=None, pages=2, page_size=50)
     ids = [
         await jobs.create(
             IndexJobDocument(
@@ -894,3 +896,81 @@ async def test_find_and_get_many_by_item_ids(db: AsyncDatabase[MongoDocument]) -
     assert list(found) == [ids["beta"]]
     assert found[ids["beta"]].name == "beta"
     assert await repo.get_many(["bad"]) == {}
+
+
+async def test_scan_queries_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ScanQueryRepository(db)
+
+    def query(text: str) -> ScanQueryDocument:
+        return ScanQueryDocument(query=text, created_at=NOW, updated_at=NOW)
+
+    skills = await repo.create(query("filename:SKILL.md"))
+    agents = await repo.create(query("path:.claude/agents"))
+    with pytest.raises(ScanQueryExistsError):
+        await repo.create(query("filename:SKILL.md"))
+    with pytest.raises(ScanQueryExistsError):
+        await repo.update(agents.id, {"query": "filename:SKILL.md"})
+
+    disabled = await repo.update(skills.id, {"enabled": False})
+    assert disabled == skills.model_copy(update={"enabled": False})
+    # A change does not move a query: scans rely on the order.
+    assert await repo.list_all() == [disabled, agents]
+    assert await repo.list_page(skip=1, limit=1) == ([agents], 2)
+
+    assert await repo.delete(skills.id)
+    assert not await repo.delete(skills.id)
+    assert not await repo.delete("not-an-id")
+    assert await repo.update(skills.id, {"enabled": True}) is None
+    assert await repo.update("not-an-id", {"enabled": True}) is None
+    assert await repo.list_all() == [agents]
+
+
+async def test_scan_query_migration_keeps_the_configured_queries(
+    db: AsyncDatabase[MongoDocument], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migration = _load_migration("0011_store_scan_queries")
+    monkeypatch.setenv("GITHUB_SCAN_QUERIES", "filename:SKILL.md, path:antigravity/agents")
+    await migration.migrate(db)
+    repo = ScanQueryRepository(db)
+    first, second = await repo.list_all()
+    assert (first.query, second.query) == ("filename:SKILL.md", "path:antigravity/agents")
+    assert first.enabled
+    await repo.update(first.id, {"enabled": False})
+
+    await migration.migrate(db)
+
+    assert [q.enabled for q in await repo.list_all()] == [False, True]
+
+
+async def test_scan_query_migration_stores_the_default_queries(
+    db: AsyncDatabase[MongoDocument], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITHUB_SCAN_QUERIES", "")
+
+    await _load_migration("0011_store_scan_queries").migrate(db)
+
+    assert [q.query for q in await ScanQueryRepository(db).list_all()] == [
+        "path:.claude/agents",
+        "filename:SKILL.md",
+        "path:.github/workflows extension:md",
+    ]
+
+
+async def test_migration_names_the_queries_of_past_scans(db: AsyncDatabase[MongoDocument]) -> None:
+    await db["index_jobs"].insert_many(
+        [
+            {"_id": 1, "queries": ["q0", "q2"], "search_params": {"queries": [0, 2], "pages": 2}},
+            {"_id": 2, "queries": ["q0", "q1"], "search_params": {"queries": None, "pages": 2}},
+            {"_id": 3, "queries": ["q0"]},
+        ]
+    )
+    migration = _load_migration("0012_name_queries_in_scan_parameters")
+
+    for _ in range(2):
+        await migration.migrate(db)
+        stored = [job async for job in db["index_jobs"].find(sort=[("_id", 1)])]
+        assert [job.get("search_params") for job in stored] == [
+            {"queries": ["q0", "q2"], "pages": 2},
+            {"queries": None, "pages": 2},
+            None,
+        ]

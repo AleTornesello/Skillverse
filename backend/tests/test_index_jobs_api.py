@@ -2,11 +2,16 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 import app.api.index_jobs
-from app.api.dependencies import get_current_user, get_index_job_service
+from app.api.dependencies import (
+    get_current_user,
+    get_index_job_service,
+    get_scan_query_service,
+)
 from app.core.config import Settings
 from app.core.permissions import Role, permissions_of
 from app.main import create_app
@@ -22,7 +27,8 @@ from app.models.index_job import (
 )
 from app.services.index_jobs import IndexJobService
 from app.services.scan import SearchRange
-from tests.fakes import FakeIndexJobRepository
+from app.services.scan_queries import ScanQueryService
+from tests.fakes import FakeIndexJobRepository, FakeScanQueryRepository
 
 SECRET = "s3cret-value-for-tests"  # noqa: S105
 AUTH = {"Authorization": f"Bearer {SECRET}"}
@@ -50,9 +56,27 @@ def scan(monkeypatch: pytest.MonkeyPatch) -> ScanSpy:
 
 
 @pytest.fixture
-def cron_client(settings: Settings) -> Iterator[TestClient]:
-    configured = settings.model_copy(update={"cron_secret": SecretStr(SECRET)})
-    with TestClient(create_app(configured)) as test_client:
+def scan_queries() -> FakeScanQueryRepository:
+    """`q0` to `q2`, and `q3`, which is disabled."""
+    repository = FakeScanQueryRepository("path:.claude/agents", "filename:SKILL.md", "x", "off")
+    repository.rows[3] = repository.rows[3].model_copy(update={"enabled": False})
+    return repository
+
+
+def app_with(settings: Settings, scan_queries: FakeScanQueryRepository) -> FastAPI:
+    app = create_app(settings)
+    app.dependency_overrides[get_scan_query_service] = lambda: ScanQueryService(
+        scan_queries  # type: ignore[arg-type]
+    )
+    return app
+
+
+@pytest.fixture
+def cron_client(settings: Settings, scan_queries: FakeScanQueryRepository) -> Iterator[TestClient]:
+    configured = settings.model_copy(
+        update={"cron_secret": SecretStr(SECRET), "github_token": SecretStr("token")}
+    )
+    with TestClient(app_with(configured, scan_queries)) as test_client:
         yield test_client
 
 
@@ -71,8 +95,8 @@ def test_run_index_job_runs_a_scan(cron_client: TestClient, scan: ScanSpy) -> No
         ("?pages=10", SearchRange(pages=10)),
         ("?start_page=20", SearchRange(start_page=20)),
         ("?start_page=10&pages=1&page_size=100", SearchRange(10, 1, 100)),
-        ("?queries=0", SearchRange(queries=frozenset({0}))),
-        ("?queries=2&queries=0&queries=2", SearchRange(queries=frozenset({0, 2}))),
+        ("?queries=q0", SearchRange(queries=frozenset({"q0"}))),
+        ("?queries=q2&queries=q0&queries=q2", SearchRange(queries=frozenset({"q0", "q2"}))),
     ],
 )
 def test_run_index_job_takes_a_search_range(
@@ -96,11 +120,10 @@ def test_run_index_job_takes_a_search_range(
         # Past the 1,000 results GitHub returns.
         "start_page=21",
         "start_page=11&page_size=100",
-        # The test settings have the three default queries.
-        "queries=3",
-        "queries=-1",
-        "queries=0&queries=3",
-        "queries=skills",
+        # Disabled.
+        "queries=q3",
+        "queries=q0&queries=q3",
+        "queries=unknown",
         "queries=",
     ],
 )
@@ -155,12 +178,28 @@ def test_run_index_job_is_disabled_without_cron_secret(client: TestClient, scan:
     assert scan.calls == []
 
 
-def test_run_index_job_without_github_token_is_unavailable(cron_client: TestClient) -> None:
-    # Not patched: the real service refuses to scan because the test settings have no token.
-    response = cron_client.post("/api/v1/index-jobs", headers=AUTH)
+def test_run_index_job_without_github_token_is_unavailable(
+    settings: Settings, scan_queries: FakeScanQueryRepository, scan: ScanSpy
+) -> None:
+    configured = settings.model_copy(update={"cron_secret": SecretStr(SECRET)})
+    with TestClient(app_with(configured, scan_queries)) as client:
+        response = client.post("/api/v1/index-jobs", headers=AUTH)
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "scan_not_configured"
+    assert scan.calls == []
+
+
+def test_run_index_job_needs_an_enabled_query(
+    cron_client: TestClient, scan_queries: FakeScanQueryRepository, scan: ScanSpy
+) -> None:
+    scan_queries.rows = scan_queries.rows[3:]
+
+    response = cron_client.post("/api/v1/index-jobs", headers=AUTH)
+
+    assert response.status_code == 503
+    assert "No scan query is enabled" in response.json()["error"]["message"]
+    assert scan.calls == []
 
 
 def test_the_cron_secret_does_not_list_index_jobs(cron_client: TestClient) -> None:
@@ -272,7 +311,7 @@ async def test_admins_list_every_index_job_newest_first(
     failed = job(IndexJobStatus.FAILED, 1).model_copy(
         update={
             "error": "boom",
-            "search_params": SearchParams(queries=[1], start_page=3, pages=4, page_size=100),
+            "search_params": SearchParams(queries=["a"], start_page=3, pages=4, page_size=100),
             "stats": IndexJobStats(repositories_found=4, repositories_indexed=1),
             "query_traces": [
                 QueryTrace(query="filename:SKILL.md", status=QueryTraceStatus.FAILED, error="boom")
@@ -297,7 +336,7 @@ async def test_admins_list_every_index_job_newest_first(
     assert body["items"][2] == {
         "id": "1",
         "status": "failed",
-        "search_params": {"queries": [1], "start_page": 3, "pages": 4, "page_size": 100},
+        "search_params": {"queries": ["a"], "start_page": 3, "pages": 4, "page_size": 100},
         "stats": IndexJobStats(repositories_found=4, repositories_indexed=1).model_dump(),
         "repositories_pending": 2,
         "query_traces": [
@@ -340,10 +379,12 @@ def test_listing_index_jobs_validates_the_page(jobs_client: TestClient) -> None:
 
 
 @pytest.fixture
-def admin_client(settings: Settings, jobs: FakeIndexJobRepository) -> Iterator[TestClient]:
+def admin_client(
+    settings: Settings, jobs: FakeIndexJobRepository, scan_queries: FakeScanQueryRepository
+) -> Iterator[TestClient]:
     """An admin on a site that can scan GitHub, without a secret for scheduled scans."""
     configured = settings.model_copy(update={"github_token": SecretStr("token")})
-    app = create_app(configured)
+    app = app_with(configured, scan_queries)
     app.dependency_overrides[get_index_job_service] = lambda: IndexJobService(
         jobs  # type: ignore[arg-type]
     )
@@ -357,8 +398,8 @@ def admin_client(settings: Settings, jobs: FakeIndexJobRepository) -> Iterator[T
     [
         ("", SearchRange()),
         (
-            "?start_page=3&pages=4&page_size=100&queries=0&queries=2",
-            SearchRange(3, 4, 100, frozenset({0, 2})),
+            "?start_page=3&pages=4&page_size=100&queries=q0&queries=q2",
+            SearchRange(3, 4, 100, frozenset({"q0", "q2"})),
         ),
     ],
 )
@@ -374,7 +415,7 @@ def test_admins_start_a_scan(
 
 
 @pytest.mark.parametrize(
-    "query", ["start_page=0", "start_page=21", "pages=11", "page_size=101", "queries=3"]
+    "query", ["start_page=0", "start_page=21", "pages=11", "page_size=101", "queries=q3"]
 )
 def test_starting_a_scan_validates_the_range(
     admin_client: TestClient, scan: ScanSpy, query: str
@@ -437,12 +478,13 @@ def test_scan_options_list_the_queries_and_limits(admin_client: TestClient) -> N
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
-    assert response.json() == {
-        "queries": [
-            "path:.claude/agents",
-            "filename:SKILL.md",
-            "path:.github/workflows extension:md",
-        ],
+    body = response.json()
+    assert [(query["id"], query["query"]) for query in body.pop("queries")] == [
+        ("q0", "path:.claude/agents"),
+        ("q1", "filename:SKILL.md"),
+        ("q2", "x"),
+    ]
+    assert body == {
         "default_pages": 2,
         "max_pages": 10,
         "default_page_size": 50,

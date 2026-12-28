@@ -346,6 +346,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scan-queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List every scan query, oldest first (admins only) */
+        get: operations["list_scan_queries"];
+        put?: never;
+        /** Add a scan query (admins only) */
+        post: operations["create_scan_query"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scan-queries/{query_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a scan query (admins only)
+         * @description The next scan deletes the items that no other query, enabled or not, matches.
+         */
+        delete: operations["delete_scan_query"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit, enable or disable a scan query (admins only)
+         * @description Scans skip a disabled query but keep the items it found. After its text changes, the next scan deletes the items that no query, enabled or not, matches any more.
+         */
+        patch: operations["update_scan_query"];
+        trace?: never;
+    };
     "/api/v1/stats": {
         parameters: {
             query?: never;
@@ -1004,12 +1046,23 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** Page[ScanQueryRead] */
+        Page_ScanQueryRead_: {
+            /** Items */
+            items: components["schemas"]["ScanQueryRead"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
         /**
          * Permission
          * @description An action that needs an account, named `<resource>:<action>`.
          * @enum {string}
          */
-        Permission: "favorites:manage" | "account:delete" | "reports:manage" | "index-jobs:read" | "index-jobs:run";
+        Permission: "favorites:manage" | "account:delete" | "reports:manage" | "index-jobs:read" | "index-jobs:run" | "scan-queries:manage";
         /** PlatformStatsRead */
         PlatformStatsRead: {
             /** Items Total */
@@ -1194,7 +1247,7 @@ export interface components {
          */
         ScanOptionsRead: {
             /** Queries */
-            queries: string[];
+            queries: components["schemas"]["ScanQueryRead"][];
             /** Default Pages */
             default_pages: number;
             /** Max Pages */
@@ -1206,13 +1259,55 @@ export interface components {
             /** Max Results */
             max_results: number;
         };
+        /** ScanQueryCreate */
+        ScanQueryCreate: {
+            /**
+             * Query
+             * @description GitHub code search, e.g. `filename:SKILL.md`
+             */
+            query: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /** ScanQueryRead */
+        ScanQueryRead: {
+            /** Id */
+            id: string;
+            /** Query */
+            query: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ScanQueryUpdate
+         * @description What to change; a field that is left out, or null, stays as it is.
+         */
+        ScanQueryUpdate: {
+            /** Query */
+            query?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+        };
         /**
          * SearchParams
          * @description Which search results a scan was asked to read, with the defaults filled in.
          */
         SearchParams: {
             /** Queries */
-            queries: number[] | null;
+            queries: string[] | null;
             /** Start Page */
             start_page: number | null;
             /** Pages */
@@ -2092,8 +2187,8 @@ export interface operations {
                 pages?: number | null;
                 /** @description Results per page. Default: 50 */
                 page_size?: number | null;
-                /** @description Indexes of the queries to search, from 0, in the order of `GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them */
-                queries?: number[] | null;
+                /** @description Ids of the enabled scan queries to search. Repeat it to pick several. Default: all of them */
+                queries?: string[] | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2159,8 +2254,8 @@ export interface operations {
                 pages?: number | null;
                 /** @description Results per page. Default: 50 */
                 page_size?: number | null;
-                /** @description Indexes of the queries to search, from 0, in the order of `GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them */
-                queries?: number[] | null;
+                /** @description Ids of the enabled scan queries to search. Repeat it to pick several. Default: all of them */
+                queries?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -2282,6 +2377,244 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_scan_queries: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number */
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ScanQueryRead_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_scan_query: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanQueryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanQueryRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_scan_query: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_scan_query: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanQueryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanQueryRead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

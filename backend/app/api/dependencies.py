@@ -21,6 +21,7 @@ from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
 from app.repositories.rate_limits import RateLimitRepository
 from app.repositories.reports import ReportRepository
+from app.repositories.scan_queries import ScanQueryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.repositories.users import UserRepository
@@ -30,6 +31,7 @@ from app.services.downloads import DownloadLimits, DownloadService
 from app.services.favorites import FavoriteService
 from app.services.index_jobs import IndexJobService
 from app.services.reports import ReportService
+from app.services.scan_queries import ScanQueryService
 from app.services.stats import StatsService
 
 
@@ -85,6 +87,13 @@ def get_index_job_service(
 
 
 IndexJobServiceDep = Annotated[IndexJobService, Depends(get_index_job_service)]
+
+
+def get_scan_query_service(db: DatabaseDep) -> ScanQueryService:
+    return ScanQueryService(ScanQueryRepository(db))
+
+
+ScanQueryServiceDep = Annotated[ScanQueryService, Depends(get_scan_query_service)]
 
 
 def get_stats_service(

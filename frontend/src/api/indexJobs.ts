@@ -36,8 +36,8 @@ function isRunning(job: IndexJobDetailRead): boolean {
 
 /** Which search results a scan reads. What is left out keeps the API's default. */
 export interface ScanRequest {
-  /** Indexes in `ScanOptions.queries`. */
-  queries?: number[]
+  /** Ids from `ScanOptions.queries`. */
+  queries?: string[]
   startPage?: number
   pages?: number
   pageSize?: number
@@ -57,7 +57,7 @@ export function useStartScan() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ queries = [], startPage, pages, pageSize }: ScanRequest) => {
-      const params = new URLSearchParams(queries.map((index) => ['queries', String(index)]))
+      const params = new URLSearchParams(queries.map((id) => ['queries', id]))
       if (startPage) params.set('start_page', String(startPage))
       if (pages) params.set('pages', String(pages))
       if (pageSize) params.set('page_size', String(pageSize))

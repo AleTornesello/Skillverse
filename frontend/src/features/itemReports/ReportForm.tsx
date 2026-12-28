@@ -73,7 +73,7 @@ export function ReportForm({ kind, id, onCancel, onSent }: Readonly<ReportFormPr
           {errorMessage(create.error)}
         </p>
       )}
-      <div className="report-dialog__actions">
+      <div className="dialog__actions">
         <button type="button" className="btn btn--ghost" onClick={onCancel}>
           Cancel
         </button>

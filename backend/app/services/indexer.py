@@ -50,6 +50,7 @@ LARGE_REPOSITORY_REQUESTS = 1000
 
 @dataclass(frozen=True)
 class IndexerOptions:
+    # Every query, disabled ones included.
     queries: list[str]
     search_max_pages: int
     max_repositories: int
@@ -62,8 +63,8 @@ class IndexerOptions:
     search_page_size: int = DEFAULT_SEARCH_PAGE_SIZE
     # Page every query starts at. `None` continues where the previous scan stopped.
     search_start_page: int | None = None
-    # The `queries` this scan searches; `None` means all. The others still decide which files are
-    # indexed and kept, so leaving one out never removes its items.
+    # The `queries` this scan searches; `None` means all. The others (disabled, or not picked) still
+    # decide which files are indexed and kept, so leaving one out never removes its items.
     search_queries: list[str] | None = None
 
 
@@ -222,13 +223,7 @@ class IndexerService:
     def _search_params(self) -> SearchParams:
         options = self._options
         return SearchParams(
-            queries=None
-            if options.search_queries is None
-            else [
-                index
-                for index, query in enumerate(options.queries)
-                if query in options.search_queries
-            ],
+            queries=options.search_queries,
             start_page=options.search_start_page,
             pages=options.search_max_pages,
             page_size=options.search_page_size,

@@ -84,7 +84,12 @@ describe('IndexJobsPage', () => {
         page([
           {
             ...JOB,
-            search_params: { queries: [0, 2], start_page: 3, pages: 4, page_size: 100 },
+            search_params: {
+              queries: ['filename:SKILL.md', 'extension:md'],
+              start_page: 3,
+              pages: 4,
+              page_size: 100,
+            },
           },
           {
             ...JOB,
@@ -106,7 +111,7 @@ describe('IndexJobsPage', () => {
         .map((value) => value.textContent),
     )
     expect(values).toEqual([
-      ['#0, #2', '3', '4', '100'],
+      ['filename:SKILL.md, extension:md', '3', '4', '100'],
       ['all', 'where the last scan stopped', '2', '50'],
     ])
   })
@@ -204,7 +209,13 @@ describe('IndexJobsPage', () => {
 
 describe('Starting a scan', () => {
   const OPTIONS: ScanOptions = {
-    queries: ['path:.claude/agents', 'filename:SKILL.md', 'extension:md'],
+    queries: ['path:.claude/agents', 'filename:SKILL.md', 'extension:md'].map((query, index) => ({
+      id: `q${String(index)}`,
+      query,
+      enabled: true,
+      created_at: '2026-12-22T10:00:00Z',
+      updated_at: '2026-12-22T10:00:00Z',
+    })),
     default_pages: 2,
     max_pages: 10,
     default_page_size: 50,
@@ -250,7 +261,9 @@ describe('Starting a scan', () => {
     fireEvent.click(await startButton())
 
     expect(await screen.findByRole('status')).toBeInTheDocument()
-    expect(started(requested)).toEqual(['?queries=0&queries=2&start_page=3&pages=4&page_size=100'])
+    expect(started(requested)).toEqual([
+      '?queries=q0&queries=q2&start_page=3&pages=4&page_size=100',
+    ])
     await waitFor(() => {
       expect(lists()).toBeGreaterThan(before)
     })
@@ -265,6 +278,18 @@ describe('Starting a scan', () => {
 
     expect(button).toBeDisabled()
     expect(screen.getByText('Pick at least one query.')).toBeInTheDocument()
+  })
+
+  it('says when no query is enabled', async () => {
+    mockApi({
+      ...asRunner,
+      '/api/v1/index-jobs/options': () => Response.json({ ...OPTIONS, queries: [] }),
+    })
+
+    renderRoute('/admin/index-jobs')
+
+    expect(await screen.findByText(/No query is enabled/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start scan' })).not.toBeInTheDocument()
   })
 
   it('says why a scan did not start', async () => {

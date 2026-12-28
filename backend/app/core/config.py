@@ -2,10 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
 
-from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -38,13 +37,6 @@ class Settings(BaseSettings):
     # GitHub scanner. A token is required: the code search API rejects anonymous calls.
     github_token: SecretStr | None = None
     github_api_url: str = "https://api.github.com"
-    # Code search "dorks" used to discover repositories, comma separated in the environment.
-    github_scan_queries: Annotated[list[str], NoDecode] = [
-        "path:.claude/agents",
-        "filename:SKILL.md",
-        # GitHub Agentic Workflows: Markdown next to the compiled `.lock.yml` workflows.
-        "path:.github/workflows extension:md",
-    ]
     # Result pages (of 50) each scan reads per query, continuing where the previous scan stopped.
     github_search_max_pages: int = 2
     github_max_repositories_per_scan: int = 200
@@ -79,13 +71,6 @@ class Settings(BaseSettings):
     # OAuth providers. Each one is offered only when its client id and secret are both set.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
-
-    @field_validator("github_scan_queries", mode="before")
-    @classmethod
-    def _split_queries(cls, value: object) -> object:
-        if isinstance(value, str):
-            return [q.strip() for q in value.split(",") if q.strip()]
-        return value
 
 
 @lru_cache

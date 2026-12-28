@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import type { ItemKind } from '../../api/catalog'
+import { Dialog } from '../../components/Dialog'
 import { KIND_LABELS } from '../../lib/catalog'
 import { ReportForm } from './ReportForm'
 
@@ -11,33 +12,27 @@ interface ReportDialogProps {
   onClose: () => void
 }
 
-/** A modal with the report form, then a thank-you note. Escape closes it. */
+/** A modal with the report form, then a thank-you note. */
 export function ReportDialog({ kind, id, name, onClose }: Readonly<ReportDialogProps>) {
-  const titleId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const [isSent, setIsSent] = useState(false)
 
-  useEffect(() => {
-    // Already open when React runs the effect twice in development.
-    if (!dialog.current?.open) dialog.current?.showModal()
-  }, [])
-
-  // Closing the element, rather than only removing it, gives the focus back to the button.
   function close() {
     dialog.current?.close()
   }
 
   return (
-    <dialog ref={dialog} className="report-dialog" aria-labelledby={titleId} onClose={onClose}>
-      <h2 id={titleId} className="report-dialog__title">
-        Report this {KIND_LABELS[kind].singular.toLowerCase()}
-      </h2>
+    <Dialog
+      ref={dialog}
+      title={`Report this ${KIND_LABELS[kind].singular.toLowerCase()}`}
+      onClose={onClose}
+    >
       {isSent ? (
         <>
-          <p className="report-dialog__text" role="status">
+          <p className="dialog__text" role="status">
             Thank you. Your report on <strong>{name}</strong> was sent.
           </p>
-          <div className="report-dialog__actions">
+          <div className="dialog__actions">
             <button type="button" className="btn btn--primary" onClick={close}>
               Close
             </button>
@@ -45,7 +40,7 @@ export function ReportDialog({ kind, id, name, onClose }: Readonly<ReportDialogP
         </>
       ) : (
         <>
-          <p className="report-dialog__text">
+          <p className="dialog__text">
             What is wrong with <strong>{name}</strong>?
           </p>
           <ReportForm
@@ -58,6 +53,6 @@ export function ReportDialog({ kind, id, name, onClose }: Readonly<ReportDialogP
           />
         </>
       )}
-    </dialog>
+    </Dialog>
   )
 }

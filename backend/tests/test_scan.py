@@ -10,6 +10,7 @@ from app.core.errors import ScanNotConfiguredError
 from app.models.catalog import ItemKind
 from app.models.index_job import IndexJobStatus
 from app.services import scan
+from tests.fakes import FakeScanQueryRepository
 
 DB: Any = object()
 
@@ -66,6 +67,16 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scan, "IndexerService", FakeIndexer)
     for name in ["ItemRepository", "SourceRepositoryRepository", "IndexJobRepository"]:
         monkeypatch.setattr(scan, name, FakeRepository)
+    store_queries(monkeypatch, "filename:SKILL.md")
+
+
+def store_queries(monkeypatch: pytest.MonkeyPatch, *queries: str, disabled: str = "") -> None:
+    """Their ids are `q0`, `q1`..."""
+    repository = FakeScanQueryRepository(*queries)
+    repository.rows = [
+        row.model_copy(update={"enabled": row.query != disabled}) for row in repository.rows
+    ]
+    monkeypatch.setattr(scan, "ScanQueryRepository", lambda _db: repository)
 
 
 @pytest.fixture
@@ -76,7 +87,6 @@ def configured(settings: Settings) -> Settings:
             "github_api_url": "https://api.github.test",
             "github_max_backoff_seconds": 7.0,
             "github_rate_limit_reserve": 40,
-            "github_scan_queries": ["filename:SKILL.md"],
             "github_search_max_pages": 2,
             "github_max_repositories_per_scan": 5,
             "github_max_file_bytes": 1234,
@@ -135,18 +145,45 @@ async def test_scan_runs_the_indexer_with_the_settings(configured: Settings, for
     )
 
 
-async def test_scan_searches_the_selected_queries(configured: Settings) -> None:
-    settings = configured.model_copy(update={"github_scan_queries": ["q0", "q1", "q2"]})
+@pytest.mark.parametrize(
+    ("picked", "disabled", "searched"),
+    [
+        (None, "", None),
+        (None, "b", ["a", "c"]),
+        ({"q2", "q0"}, "", ["a", "c"]),
+        # Disabled after it was picked.
+        ({"q0", "q1"}, "b", ["a"]),
+    ],
+)
+async def test_scan_searches_the_picked_and_enabled_queries(
+    configured: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    picked: set[str] | None,
+    disabled: str,
+    searched: list[str] | None,
+) -> None:
+    store_queries(monkeypatch, "a", "b", "c", disabled=disabled)
+    search = scan.SearchRange(queries=None if picked is None else frozenset(picked))
 
-    await scan.run_scan(
-        DB, settings, force=False, search=scan.SearchRange(queries=frozenset({2, 0}))
-    )
+    await scan.run_scan(DB, configured, force=False, search=search)
 
     assert FakeIndexer.created is not None
     options = FakeIndexer.created.kwargs["options"]
-    assert options.search_queries == ["q0", "q2"]
-    # Every query still decides which files are indexed.
-    assert options.queries == ["q0", "q1", "q2"]
+    assert options.search_queries == searched
+    # Every query, disabled ones too, still decides which files are indexed.
+    assert options.queries == ["a", "b", "c"]
+
+
+@pytest.mark.parametrize("queries", [[], ["a"]])
+async def test_scan_needs_an_enabled_query(
+    configured: Settings, monkeypatch: pytest.MonkeyPatch, queries: list[str]
+) -> None:
+    store_queries(monkeypatch, *queries, disabled="a")
+
+    with pytest.raises(ScanNotConfiguredError, match="No scan query is enabled"):
+        await scan.run_scan(DB, configured, force=False)
+
+    assert FakeIndexer.created is None
 
 
 async def test_scan_search_range_overrides_the_settings(configured: Settings) -> None:

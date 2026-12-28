@@ -168,7 +168,7 @@ two hours:
 ## Reports
 
 Visitors report an item with the **Report** button on its page, and admins read the reports at
-`/admin/reports` (linked in the account menu). A report stays unread until an admin presses **Mark
+`/admin/reports`. A report stays unread until an admin presses **Mark
 as read**. A signed-in user has one report per item: sending another replaces it and makes it
 unread again. Deleting the account deletes its reports.
 
@@ -198,8 +198,9 @@ user-only actions that will come later.
   `CurrentUserDep` gives the user or `None` where sign-in only changes the answer. In the web app,
   wrap a route's element in `<RequireAuth>` to send anonymous visitors to `/login`.
 - **Roles**: every account is a `user`; an operator can make it an `admin`, who also sees every
-  index job, and starts scans, at `/admin/index-jobs`, and reads reports at `/admin/reports` (both
-  linked in the account menu). The role and its permissions are in
+  index job, and starts scans, at `/admin/index-jobs`, and reads reports at `/admin/reports`. Both
+  are sections of the admin page, `/admin` (linked in the account menu); its menu shows the ones
+  the user's permissions allow, listed in `frontend/src/lib/admin.ts`. The role and its permissions are in
   `GET /api/v1/auth/me`. To change a role (it applies at once, no new sign-in needed), run this
   against the site's database:
 

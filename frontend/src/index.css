@@ -2536,7 +2536,7 @@
   height: 1rem;
 }
 
-.report-dialog {
+.dialog {
   width: min(30rem, calc(100vw - 2 * var(--space-4)));
   max-height: calc(100dvh - 2 * var(--space-4));
   padding: var(--space-6);
@@ -2548,22 +2548,22 @@
   box-shadow: var(--shadow-md);
 }
 
-.report-dialog::backdrop {
+.dialog::backdrop {
   background: rgb(0 0 0 / 60%);
 }
 
-.report-dialog__title {
+.dialog__title {
   margin: 0;
   font-size: var(--text-xl);
 }
 
-.report-dialog__text {
+.dialog__text {
   margin: var(--space-2) 0 var(--space-4);
   color: var(--color-text-subtle);
   overflow-wrap: anywhere;
 }
 
-.report-dialog__actions {
+.dialog__actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);

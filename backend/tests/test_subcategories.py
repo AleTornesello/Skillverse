@@ -7,6 +7,8 @@ from app.services.categories import CATEGORY_SLUGS, categorize
 from app.services.subcategories import (
     GENERAL,
     SUBCATEGORIES,
+    Subcategory,
+    _sub,
     subcategorize,
     subcategory_display_name,
 )
@@ -64,3 +66,9 @@ def test_taxonomy_is_consistent() -> None:
 )
 def test_subcategory_display_name(category: str, slug: str, label: str) -> None:
     assert subcategory_display_name(category, slug) == label
+
+
+def test_sub_splits_its_keywords_on_whitespace() -> None:
+    sub = _sub("loops", "Loops", "loop  loops\nautonomous")
+
+    assert sub == Subcategory("loops", "Loops", frozenset({"loop", "loops", "autonomous"}))

@@ -53,6 +53,22 @@ describe('useMediaQuery', () => {
     expect(result.current).toBe(true)
   })
 
+  it('stops listening to the old query when it changes', () => {
+    const subscribed = new Set<string>()
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      addEventListener: () => subscribed.add(query),
+      removeEventListener: () => subscribed.delete(query),
+    }))
+    const { rerender } = renderHook(({ query }) => useMediaQuery(query), {
+      initialProps: { query: 'a' },
+    })
+
+    rerender({ query: 'b' })
+
+    expect([...subscribed]).toEqual(['b'])
+  })
+
   it('does not match where media queries are not supported', () => {
     vi.stubGlobal('matchMedia', undefined)
 

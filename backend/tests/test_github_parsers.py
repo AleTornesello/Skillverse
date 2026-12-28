@@ -407,3 +407,18 @@ def test_blank_workflow_permissions_are_ignored() -> None:
 
     assert fields.workflow is not None
     assert fields.workflow.permissions == {}
+
+
+def test_split_frontmatter_ignores_frontmatter_that_is_not_a_mapping() -> None:
+    text = "---\n- a\n- b\n---\nbody"
+
+    assert split_frontmatter(text) == ({}, text)
+
+
+def test_workflow_with_an_unusable_on_value_has_no_triggers() -> None:
+    parsed = parse_definition(
+        ".github/workflows/report.md", "---\non: 5\n---\nReport.", WORKFLOW_CANDIDATE
+    )
+
+    assert parsed is not None and parsed.workflow is not None
+    assert (parsed.workflow.triggers, parsed.workflow.schedules) == ([], [])

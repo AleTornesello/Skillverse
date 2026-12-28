@@ -406,3 +406,12 @@ def test_logs_hold_nothing_that_identifies_the_user(
     logged = "\n".join(JsonFormatter().format(record) for record in caplog.records)
     for private in ["grace", PASSWORD, "wrong-password", f'"{user_id}"', "testclient"]:
         assert private not in logged
+
+
+@pytest.mark.parametrize("params", [{}, {"code": "c"}, {"error": "server_error"}])
+def test_oauth_callback_without_a_sign_in_fails(api: TestClient, params: dict[str, str]) -> None:
+    _start(api)
+
+    response = api.get("/api/v1/auth/oauth/fake/callback", params=params)
+
+    assert response.headers["location"] == "/login?error=oauth_failed"

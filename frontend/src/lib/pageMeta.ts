@@ -95,6 +95,12 @@ export const INDEX_JOBS_META: PageMeta = {
   path: '/admin/index-jobs',
 }
 
+export const REPORTS_META: PageMeta = {
+  title: 'Reports',
+  description: 'Problems visitors reported with agents, skills and workflows.',
+  path: '/admin/reports',
+}
+
 export const REGISTER_META: PageMeta = {
   title: 'Create an account',
   description: 'Create a Skillverse account with a username and password or a social account.',

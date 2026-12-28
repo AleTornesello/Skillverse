@@ -49,6 +49,12 @@ class SourceUnavailableError(DomainError):
     code = "source_unavailable"
 
 
+class RateLimitedError(DomainError):
+    """The visitor did this too many times in a short while."""
+
+    code = "rate_limited"
+
+
 class ConflictError(DomainError):
     """The request clashes with existing data (e.g. a username already in use)."""
 

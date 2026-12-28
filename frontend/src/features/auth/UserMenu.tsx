@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { useCurrentUser, useLogout } from '../../api/auth'
+import { adminSections } from '../../lib/admin'
 import { loginPath } from '../../lib/auth'
 
 /** "Sign in" for anonymous visitors; the user's name and a sign-out button once signed in. */
@@ -66,15 +67,15 @@ export function UserMenu() {
         >
           Your account
         </Link>
-        {user.permissions.includes('index-jobs:read') && (
+        {adminSections(user).length > 0 && (
           <Link
-            to="/admin/index-jobs"
+            to="/admin"
             className="btn btn--ghost user-menu__item"
             onClick={() => {
               menu.current?.removeAttribute('open')
             }}
           >
-            Index jobs
+            Admin
           </Link>
         )}
         <button

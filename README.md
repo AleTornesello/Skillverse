@@ -160,7 +160,24 @@ two hours:
 | `GET /api/v1/index-jobs` | Every scan with its status, counts, error and the trace of each query, newest first (admins only) |
 | `GET /api/v1/index-jobs/options` | Queries, defaults and limits to start a scan with (admins only) |
 | `POST /api/v1/index-jobs/manual` | Starts a scan in the background: `start_page`, `pages`, `page_size`, `queries` (admins only) |
+| `POST /api/v1/reports` | Reports a problem with an item: `kind`, `item_id`, `reason` (`malicious`, `broken`, `misleading`, `inappropriate`, `copyright`) and an optional `message` of up to 200 characters. Needs no account; 10 an hour per IP address |
+| `GET /api/v1/reports` | Every report, last sent first (admins only) |
+| `PUT /api/v1/reports/{id}/read`, `DELETE /api/v1/reports/{id}/read` | Marks a report as read, or as unread (admins only) |
 | `GET /api/v1/stats` | Platform stats for the `/stats` page: totals per kind, top categories, models, tools, workflow engines, languages, recent activity, weekly catalog growth, most starred and largest repositories (cached for 5 minutes) |
+
+## Reports
+
+Visitors report an item with the **Report** button on its page, and admins read the reports at
+`/admin/reports`. A report stays unread until an admin presses **Mark
+as read**. A signed-in user has one report per item: sending another replaces it and makes it
+unread again. Deleting the account deletes its reports.
+
+As no account is needed, each IP address may send 10 reports an hour (`app/services/reports.py`).
+The counters live in `rate_limits` under a hash of the address keyed with `AUTH_SECRET`, and a TTL
+index deletes them when the hour ends. Set `AUTH_SECRET` even without social sign-in: without it,
+the hash is easy to reverse. On Vercel the address comes from the `x-vercel-forwarded-for` header,
+which Vercel sets itself. Behind another reverse proxy, set uvicorn's `FORWARDED_ALLOW_IPS` to the
+proxy's address, or all visitors share one limit.
 
 ## Accounts and sign-in
 
@@ -181,7 +198,9 @@ user-only actions that will come later.
   `CurrentUserDep` gives the user or `None` where sign-in only changes the answer. In the web app,
   wrap a route's element in `<RequireAuth>` to send anonymous visitors to `/login`.
 - **Roles**: every account is a `user`; an operator can make it an `admin`, who also sees every
-  index job, and starts scans, at `/admin/index-jobs` (linked in the account menu). The role and its permissions are in
+  index job, and starts scans, at `/admin/index-jobs`, and reads reports at `/admin/reports`. Both
+  are sections of the admin page, `/admin` (linked in the account menu); its menu shows the ones
+  the user's permissions allow, listed in `frontend/src/lib/admin.ts`. The role and its permissions are in
   `GET /api/v1/auth/me`. To change a role (it applies at once, no new sign-in needed), run this
   against the site's database:
 
@@ -284,7 +303,7 @@ Environment variables (Project Settings → Environment Variables):
 | `GITHUB_MAX_REPOSITORIES_PER_SCAN` | no | `200` |
 | `GITHUB_MAX_FILE_BYTES` | no | `262144` |
 | `GITHUB_API_URL` | no | `https://api.github.com` |
-| `AUTH_SECRET` | yes, for Google sign-in | output of `openssl rand -hex 32` |
+| `AUTH_SECRET` | yes, for Google sign-in and to protect the IP hashes that limit reports | output of `openssl rand -hex 32` |
 | `GOOGLE_CLIENT_ID` | for Google sign-in | `1234-abc.apps.googleusercontent.com` |
 | `GOOGLE_CLIENT_SECRET` | for Google sign-in | `GOCSPX-...` |
 | `AUTH_SESSION_DAYS` | no | `30` |

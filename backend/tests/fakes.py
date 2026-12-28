@@ -34,6 +34,7 @@ from app.models.index_job import (
     QueryTrace,
     ScanProgress,
 )
+from app.models.reports import ReportDocument, ReportRead
 from app.models.stats import RepositoryStats
 from app.repositories.items import (
     CategoryCount,
@@ -583,3 +584,47 @@ class FakeFavoriteRepository:
 
     async def delete_for_user(self, user_id: str) -> None:
         self.favorites = [f for f in self.favorites if f.user_id != user_id]
+
+
+class FakeReportRepository:
+    def __init__(self) -> None:
+        self.documents: list[ReportDocument] = []
+
+    def _read(self, index: int) -> ReportRead:
+        return ReportRead(id=f"r{index}", **self.documents[index].model_dump(exclude={"user_id"}))
+
+    async def save(self, document: ReportDocument) -> ReportRead:
+        for index, old in enumerate(self.documents):
+            if document.user_id is not None and (old.user_id, old.kind, old.item_id) == (
+                document.user_id,
+                document.kind,
+                document.item_id,
+            ):
+                self.documents[index] = document.model_copy(update={"created_at": old.created_at})
+                return self._read(index)
+        self.documents.append(document)
+        return self._read(len(self.documents) - 1)
+
+    async def list_newest(self, *, skip: int, limit: int) -> tuple[list[ReportRead], int]:
+        rows = [self._read(index) for index in range(len(self.documents))]
+        rows.sort(key=lambda r: r.updated_at, reverse=True)
+        return rows[skip : skip + limit], len(rows)
+
+    async def delete_for_user(self, user_id: str) -> None:
+        self.documents = [d for d in self.documents if d.user_id != user_id]
+
+    async def set_read_at(self, report_id: str, read_at: datetime | None) -> bool:
+        for index, document in enumerate(self.documents):
+            if report_id == f"r{index}":
+                self.documents[index] = document.model_copy(update={"read_at": read_at})
+                return True
+        return False
+
+
+class FakeRateLimitRepository:
+    def __init__(self) -> None:
+        self.counts: Counter[str] = Counter()
+
+    async def hit(self, key: str, *, expires_at: datetime) -> int:
+        self.counts[key] += 1
+        return self.counts[key]

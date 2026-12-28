@@ -11,9 +11,9 @@ export function StartScanSection({ onStarted }: Readonly<{ onStarted: () => void
 
   return (
     <section className="start-scan surface" aria-labelledby={titleId}>
-      <h2 id={titleId} className="start-scan__title">
+      <h3 id={titleId} className="start-scan__title">
         Start a scan
-      </h2>
+      </h3>
       <QueryState
         isPending={options.isPending}
         error={options.error}

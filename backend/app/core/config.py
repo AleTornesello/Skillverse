@@ -72,7 +72,8 @@ class Settings(BaseSettings):
     auth_session_days: int = 30
     auth_cookie_secure: bool = True
     # Signs the short-lived cookie that carries the OAuth state between the redirect to the
-    # provider and its callback. Social sign-in stays off until it is set.
+    # provider and its callback, and keys the hashes of IP addresses behind rate limits. Social
+    # sign-in stays off until it is set.
     auth_secret: SecretStr | None = None
 
     # OAuth providers. Each one is offered only when its client id and secret are both set.

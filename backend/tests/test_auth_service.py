@@ -17,10 +17,16 @@ from app.integrations.oauth.base import OAuthProfile, OAuthProvider
 from app.models.auth import LoginRequest, UserCreate, UserDocument
 from app.models.catalog import ItemKind
 from app.models.favorites import FavoriteDocument
+from app.models.reports import ReportDocument, ReportReason
 from app.repositories.users import StoredUser
 from app.services import auth
 from app.services.auth import AuthService, safe_next_path, username_candidates
-from tests.fakes import FakeFavoriteRepository, FakeSessionRepository, FakeUserRepository
+from tests.fakes import (
+    FakeFavoriteRepository,
+    FakeReportRepository,
+    FakeSessionRepository,
+    FakeUserRepository,
+)
 
 PASSWORD = "password-1"  # noqa: S105
 
@@ -119,6 +125,34 @@ async def test_deleting_an_account_erases_its_favorites() -> None:
     await service.delete_account(signed_in.user.id)
 
     assert [f.user_id for f in favorites.favorites] == ["someone-else"]
+
+
+async def test_deleting_an_account_erases_its_reports() -> None:
+    reports = FakeReportRepository()
+    service = AuthService(
+        FakeUserRepository(),  # type: ignore[arg-type]
+        FakeSessionRepository(),  # type: ignore[arg-type]
+        session_ttl=timedelta(days=1),
+        reports=reports,  # type: ignore[arg-type]
+    )
+    signed_in = await service.register(UserCreate(username="ada", password=PASSWORD))
+    for user_id in [signed_in.user.id, "someone-else"]:
+        await reports.save(
+            ReportDocument(
+                user_id=user_id,
+                kind=ItemKind.SKILL,
+                item_id="s1",
+                item_name="pdf",
+                repo_full_name="acme/tools",
+                reason=ReportReason.BROKEN,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+
+    await service.delete_account(signed_in.user.id)
+
+    assert [r.user_id for r in reports.documents] == ["someone-else"]
 
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)

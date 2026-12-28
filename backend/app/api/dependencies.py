@@ -7,6 +7,7 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.core.client_ip import client_key
 from app.core.config import Settings
 from app.core.errors import ForbiddenError, UnauthorizedError
 from app.core.permissions import Permission
@@ -18,6 +19,8 @@ from app.models.catalog import ItemKind
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
+from app.repositories.rate_limits import RateLimitRepository
+from app.repositories.reports import ReportRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.repositories.users import UserRepository
@@ -26,6 +29,7 @@ from app.services.catalog import CatalogService
 from app.services.downloads import DownloadLimits, DownloadService
 from app.services.favorites import FavoriteService
 from app.services.index_jobs import IndexJobService
+from app.services.reports import ReportService
 from app.services.stats import StatsService
 
 
@@ -128,6 +132,7 @@ def get_auth_service(
         providers=providers,
         state_secret=secret,
         favorites=FavoriteRepository(db),
+        reports=ReportRepository(db),
     )
 
 
@@ -178,3 +183,27 @@ def get_favorite_service(db: DatabaseDep) -> FavoriteService:
 
 
 FavoriteServiceDep = Annotated[FavoriteService, Depends(get_favorite_service)]
+
+
+def get_client_key(request: Request, settings: SettingsDep) -> str:
+    """Tells anonymous visitors apart, for rate limits (see `client_key`)."""
+    address = request.client.host if request.client else ""
+    if settings.vercel_project_production_url:
+        # Vercel sets this header itself. Elsewhere a visitor could send any value.
+        address = request.headers.get("x-vercel-forwarded-for", address)
+    secret = settings.auth_secret.get_secret_value() if settings.auth_secret else ""
+    return client_key(address, secret)
+
+
+ClientKeyDep = Annotated[str, Depends(get_client_key)]
+
+
+def get_report_service(db: DatabaseDep) -> ReportService:
+    return ReportService(
+        ReportRepository(db),
+        {kind: ItemRepository(db, kind) for kind in ItemKind},
+        RateLimitRepository(db),
+    )
+
+
+ReportServiceDep = Annotated[ReportService, Depends(get_report_service)]

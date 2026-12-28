@@ -14,6 +14,7 @@ import { RepositoryPage } from './pages/RepositoryPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ScanQueriesPage } from './pages/ScanQueriesPage'
 import { StatsPage } from './pages/StatsPage'
 
 export const routes = [
@@ -47,6 +48,14 @@ export const routes = [
             element: (
               <RequireAuth permission="index-jobs:read">
                 <IndexJobsPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            path: 'scan-queries',
+            element: (
+              <RequireAuth permission="scan-queries:manage">
+                <ScanQueriesPage />
               </RequireAuth>
             ),
           },

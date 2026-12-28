@@ -18,6 +18,12 @@ const ADMIN_SECTIONS: AdminSection[] = [
     iconPath: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v2.75h-2.75M8 5v3l2 1.25',
   },
   {
+    to: '/admin/scan-queries',
+    label: 'Queries',
+    permission: 'scan-queries:manage',
+    iconPath: 'M11.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M10.25 10.25 13.5 13.5',
+  },
+  {
     to: '/admin/reports',
     label: 'Reports',
     permission: 'reports:manage',

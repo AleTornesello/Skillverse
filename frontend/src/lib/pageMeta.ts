@@ -95,6 +95,12 @@ export const INDEX_JOBS_META: PageMeta = {
   path: '/admin/index-jobs',
 }
 
+export const SCAN_QUERIES_META: PageMeta = {
+  title: 'Queries',
+  description: 'The GitHub searches Skillverse scans run.',
+  path: '/admin/scan-queries',
+}
+
 export const REPORTS_META: PageMeta = {
   title: 'Reports',
   description: 'Problems visitors reported with agents, skills and workflows.',

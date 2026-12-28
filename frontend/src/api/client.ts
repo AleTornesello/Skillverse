@@ -90,6 +90,18 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return (await response.json()) as T
 }
 
+/** PATCH an API resource with JSON. Session cookies go along: the API is on the same origin. */
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'PATCH',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw await errorFrom(response)
+  return (await response.json()) as T
+}
+
 /** PUT an API resource that takes no body. Session cookies go along: the API is on the same origin. */
 export async function apiPut(path: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}${path}`, {

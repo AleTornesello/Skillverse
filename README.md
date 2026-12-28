@@ -83,7 +83,8 @@ continue from there), `pages` per query (1 to 10) and `page_size` (1 to 100, def
 allows ten searches a minute, so many pages leave less of the time budget for indexing; what is
 left waits for the next scan. `GITHUB_MAX_REPOSITORIES_PER_SCAN` still applies.
 
-`queries` limits the scan to some of the enabled queries, by their id in `GET /api/v1/scan-queries`.
+`queries` limits the scan to some of the enabled queries, by their id, shown at
+`/admin/scan-queries`.
 Repeat it to pick several: `?queries=<id>&queries=<id>`. The other queries keep their items and
 their position.
 

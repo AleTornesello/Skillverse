@@ -32,6 +32,7 @@ from app.models.auth import (
     UserRead,
 )
 from app.repositories.favorites import FavoriteRepository
+from app.repositories.reports import ReportRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.users import StoredUser, UserRepository
 
@@ -110,9 +111,11 @@ class AuthService:
         http_factory: Callable[[], httpx.AsyncClient] = httpx.AsyncClient,
         now: Callable[[], datetime] = _utcnow,
         favorites: FavoriteRepository | None = None,
+        reports: ReportRepository | None = None,
     ) -> None:
         self._users = users
         self._favorites = favorites
+        self._reports = reports
         self._sessions = sessions
         self._session_ttl = session_ttl
         self._providers = providers or {}
@@ -150,11 +153,13 @@ class AuthService:
             await self._sessions.delete(hash_token(token))
 
     async def delete_account(self, user_id: str) -> None:
-        """Erase the account, its favorites, and end all of its sessions (GDPR right to
-        erasure)."""
+        """Erase the account, its favorites and reports, and end all of its sessions (GDPR right
+        to erasure)."""
         await self._sessions.delete_for_user(user_id)
         if self._favorites is not None:
             await self._favorites.delete_for_user(user_id)
+        if self._reports is not None:
+            await self._reports.delete_for_user(user_id)
         await self._users.delete(user_id)
         logger.info("account deleted")
 

@@ -37,10 +37,13 @@ from app.models.index_job import (
     SearchParams,
     SearchPosition,
 )
+from app.models.reports import ReportDocument, ReportReason
 from app.repositories.favorites import FavoriteRepository
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import CategoryCount, ItemFilter, ItemRepository, ItemSort
 from app.repositories.migrations import MigrationStateRepository
+from app.repositories.rate_limits import RateLimitRepository
+from app.repositories.reports import ReportRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.repositories.users import UserRepository
@@ -793,6 +796,78 @@ async def test_favorites_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
     await repo.delete_for_user("u1")
     assert await repo.count("u1") == 0
     assert await repo.count("u2") == 1
+
+
+async def test_reports_round_trip(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = ReportRepository(db)
+
+    def report(
+        user: str | None,
+        kind: ItemKind,
+        minutes: int,
+        reason: ReportReason,
+        message: str | None = None,
+    ) -> ReportDocument:
+        at = NOW + timedelta(minutes=minutes)
+        return ReportDocument(
+            user_id=user,
+            kind=kind,
+            item_id="i1",
+            item_name="pdf",
+            repo_full_name="acme/tools",
+            reason=reason,
+            message=message,
+            created_at=at,
+            updated_at=at,
+        )
+
+    first = await repo.save(report("u1", ItemKind.SKILL, 1, ReportReason.BROKEN, "Fails"))
+    await repo.save(report("u1", ItemKind.AGENT, 2, ReportReason.COPYRIGHT))
+    await repo.save(report("u2", ItemKind.SKILL, 3, ReportReason.MISLEADING))
+    assert await repo.set_read_at(first.id, NOW)
+    assert (await repo.list_newest(skip=2, limit=1))[0][0].read_at == NOW
+    # Reporting the same item again replaces the report, unread, and keeps its first time.
+    again = await repo.save(report("u1", ItemKind.SKILL, 4, ReportReason.MALICIOUS))
+
+    assert again.id == first.id
+    assert (again.reason, again.message, again.read_at) == (ReportReason.MALICIOUS, None, None)
+    assert await repo.set_read_at(again.id, None)
+    assert not await repo.set_read_at("0" * 24, NOW)
+    assert not await repo.set_read_at("not-an-id", NOW)
+    assert again.created_at == NOW + timedelta(minutes=1)
+    assert again.updated_at == NOW + timedelta(minutes=4)
+
+    page, total = await repo.list_newest(skip=0, limit=2)
+    assert total == 3
+    assert [r.reason for r in page] == [ReportReason.MALICIOUS, ReportReason.MISLEADING]
+    rest, _ = await repo.list_newest(skip=2, limit=2)
+    assert [r.kind for r in rest] == [ItemKind.AGENT]
+
+    # Anonymous reports on the same item are all kept.
+    for minutes in (5, 6):
+        anonymous = await repo.save(report(None, ItemKind.SKILL, minutes, ReportReason.BROKEN))
+        assert anonymous.message is None
+
+    await repo.delete_for_user("u1")
+    left, total = await repo.list_newest(skip=0, limit=10)
+    assert total == 3
+    assert [r.reason for r in left] == [
+        ReportReason.BROKEN,
+        ReportReason.BROKEN,
+        ReportReason.MISLEADING,
+    ]
+    assert left[0].message is None
+
+
+async def test_rate_limits_count_each_key(db: AsyncDatabase[MongoDocument]) -> None:
+    repo = RateLimitRepository(db)
+    # Far ahead, so MongoDB does not delete the counters during the test.
+    expires_at = datetime.now(UTC) + timedelta(hours=1)
+
+    counts = [await repo.hit("a", expires_at=expires_at) for _ in range(3)]
+
+    assert counts == [1, 2, 3]
+    assert await repo.hit("b", expires_at=expires_at) == 1
 
 
 async def test_find_and_get_many_by_item_ids(db: AsyncDatabase[MongoDocument]) -> None:

@@ -126,6 +126,17 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)]),
         IndexModel([("user_id", ASCENDING), ("kind", ASCENDING), ("created_at", DESCENDING)]),
     ],
+    collections.REPORTS: [
+        # One report per user and item; also serves account deletion. Partial, as anonymous
+        # reports have no `user_id` and must not collide.
+        IndexModel(
+            [("user_id", ASCENDING), ("kind", ASCENDING), ("item_id", ASCENDING)],
+            unique=True,
+            partialFilterExpression={"user_id": {"$exists": True}},
+        ),
+        # The admins' list, last sent first.
+        IndexModel([("updated_at", DESCENDING), ("_id", DESCENDING)]),
+    ],
     collections.RATE_LIMITS: [
         IndexModel([("key", ASCENDING)], unique=True),
         # Past counters are deleted by MongoDB.

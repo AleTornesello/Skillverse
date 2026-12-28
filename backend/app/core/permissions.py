@@ -13,6 +13,8 @@ class Permission(StrEnum):
 
     FAVORITES_MANAGE = "favorites:manage"
     ACCOUNT_DELETE = "account:delete"
+    # See every report and mark it as read. Sending one needs no account.
+    REPORTS_MANAGE = "reports:manage"
     # Every scan with its counts and errors. The date of the last one is public.
     INDEX_JOBS_READ = "index-jobs:read"
     # Start a scan by hand. It spends the GitHub rate limit shared with the scheduled ones.

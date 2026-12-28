@@ -5,6 +5,7 @@ import { RequireAuth } from './features/auth/RequireAuth'
 import { AccountPage } from './pages/AccountPage'
 import { IndexJobsPage } from './pages/IndexJobsPage'
 import { PrivacyPage } from './pages/PrivacyPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { TermsPage } from './pages/TermsPage'
 import { CategoriesPage } from './pages/CategoriesPage'
 import { CategoryItemsPage } from './pages/CategoryItemsPage'
@@ -37,6 +38,14 @@ export const routes = [
         element: (
           <RequireAuth permission="index-jobs:read">
             <IndexJobsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/admin/reports',
+        element: (
+          <RequireAuth permission="reports:manage">
+            <ReportsPage />
           </RequireAuth>
         ),
       },

@@ -77,6 +77,17 @@ export function UserMenu() {
             Index jobs
           </Link>
         )}
+        {user.permissions.includes('reports:manage') && (
+          <Link
+            to="/admin/reports"
+            className="btn btn--ghost user-menu__item"
+            onClick={() => {
+              menu.current?.removeAttribute('open')
+            }}
+          >
+            Reports
+          </Link>
+        )}
         <button
           type="button"
           className="btn btn--ghost user-menu__item"

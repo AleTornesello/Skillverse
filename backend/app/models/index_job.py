@@ -3,6 +3,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
+from app.models.scan_queries import ScanQueryRead
+
 
 class IndexJobStatus(StrEnum):
     RUNNING = "running"
@@ -68,8 +70,8 @@ class QueryTrace(BaseModel):
 class SearchParams(BaseModel):
     """Which search results a scan was asked to read, with the defaults filled in."""
 
-    # Indexes in `GITHUB_SCAN_QUERIES` at the time of the scan. `None`: every query.
-    queries: list[int] | None
+    # The queries searched, when some were left out (disabled, or not picked). `None`: every query.
+    queries: list[str] | None
     # Counted in pages of `page_size`. `None`: each query continued where the last scan stopped.
     start_page: int | None
     # Most pages to read per query.
@@ -122,8 +124,8 @@ class IndexJobRunRead(BaseModel):
 class ScanOptionsRead(BaseModel):
     """What can be chosen when starting a scan, with the defaults and limits."""
 
-    # Search queries (`GITHUB_SCAN_QUERIES`). A scan picks them by their index in this list.
-    queries: list[str]
+    # The enabled queries. A scan picks them by id.
+    queries: list[ScanQueryRead]
     default_pages: int
     max_pages: int
     default_page_size: int

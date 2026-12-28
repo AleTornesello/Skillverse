@@ -19,7 +19,7 @@ export function StartScanSection({ onStarted }: Readonly<{ onStarted: () => void
         error={options.error}
         isEmpty={options.data?.queries.length === 0}
         loadingLabel="Loading scan options…"
-        emptyLabel="No search query is configured."
+        emptyLabel="No query is enabled. Add or enable one in the Queries section."
       >
         {options.data && <StartScanForm options={options.data} onStarted={onStarted} />}
       </QueryState>

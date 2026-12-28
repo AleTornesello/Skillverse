@@ -1,13 +1,9 @@
 import type { SearchParams } from '../../api/indexJobs'
 
-function queriesLabel(queries: SearchParams['queries']): string {
-  return queries ? queries.map((index) => `#${String(index)}`).join(', ') : 'all'
-}
-
 /** The query filter and pagination a scan ran with. */
 export function ScanParams({ params }: Readonly<{ params: SearchParams }>) {
   const entries = [
-    ['Queries', queriesLabel(params.queries)],
+    ['Queries', params.queries?.join(', ') ?? 'all'],
     ['Start page', params.start_page?.toLocaleString() ?? 'where the last scan stopped'],
     ['Pages per query', params.pages.toLocaleString()],
     ['Results per page', params.page_size.toLocaleString()],

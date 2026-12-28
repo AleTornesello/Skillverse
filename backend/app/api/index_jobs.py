@@ -6,9 +6,16 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Response, status
 from fastapi.exceptions import RequestValidationError
 
-from app.api.dependencies import DatabaseDep, IndexJobServiceDep, SettingsDep, require_permission
+from app.api.dependencies import (
+    DatabaseDep,
+    IndexJobServiceDep,
+    ScanQueryServiceDep,
+    SettingsDep,
+    require_permission,
+)
 from app.api.params import PaginationDep
-from app.core.errors import ScanFailedError
+from app.core.config import Settings
+from app.core.errors import ScanFailedError, ScanNotConfiguredError
 from app.core.permissions import Permission
 from app.core.security import verify_cron_secret
 from app.models.catalog import Page
@@ -21,7 +28,8 @@ from app.models.index_job import (
     ScanOptionsRead,
 )
 from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, SEARCH_MAX_RESULTS
-from app.services.scan import SearchRange, ensure_scan_configured, run_scan
+from app.services.scan import NO_QUERY_MESSAGE, SearchRange, ensure_scan_configured, run_scan
+from app.services.scan_queries import ScanQueryService
 
 router = APIRouter(prefix="/index-jobs", tags=["index-jobs"])
 
@@ -34,7 +42,6 @@ def _invalid_query(name: str, message: str) -> RequestValidationError:
 
 
 def get_search_range(
-    settings: SettingsDep,
     start_page: Annotated[
         int | None,
         Query(
@@ -58,11 +65,11 @@ def get_search_range(
         Query(ge=1, le=MAX_PAGE_SIZE, description="Results per page. Default: 50"),
     ] = None,
     queries: Annotated[
-        list[int] | None,
+        list[str] | None,
         Query(
             description=(
-                "Indexes of the queries to search, from 0, in the order of "
-                "`GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them"
+                "Ids of the enabled scan queries to search. Repeat it to pick several. Default: "
+                "all of them"
             ),
         ),
     ] = None,
@@ -74,15 +81,24 @@ def get_search_range(
             f"last page is {last_page}"
         )
         raise _invalid_query("start_page", message)
-    last_query = len(settings.github_scan_queries) - 1
-    if queries is not None and not all(0 <= index <= last_query for index in queries):
-        raise _invalid_query("queries", f"Each index must be between 0 and {last_query}")
     return SearchRange(
         start_page=start_page,
         pages=pages,
         page_size=page_size,
         queries=None if queries is None else frozenset(queries),
     )
+
+
+async def _ensure_can_scan(
+    settings: Settings, scan_queries: ScanQueryService, search: SearchRange
+) -> None:
+    """Refuse a scan that could not run, or that picks queries it cannot search."""
+    ensure_scan_configured(settings)
+    enabled = {query.id for query in await scan_queries.list_enabled()}
+    if not enabled:
+        raise ScanNotConfiguredError(NO_QUERY_MESSAGE)
+    if search.queries is not None and not search.queries <= enabled:
+        raise _invalid_query("queries", "Each one must be the id of an enabled scan query")
 
 
 @router.post(
@@ -99,10 +115,12 @@ def get_search_range(
 async def run_index_job(
     db: DatabaseDep,
     settings: SettingsDep,
+    scan_queries: ScanQueryServiceDep,
     search: Annotated[SearchRange, Depends(get_search_range)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> IndexJobRunRead:
     verify_cron_secret(authorization, settings.cron_secret)
+    await _ensure_can_scan(settings, scan_queries, search)
     job_status = await run_scan(db, settings, force=False, search=search)
     if job_status is IndexJobStatus.FAILED:
         raise ScanFailedError("The scan failed; see the index_jobs collection for details")
@@ -131,11 +149,12 @@ async def start_index_job(
     db: DatabaseDep,
     settings: SettingsDep,
     service: IndexJobServiceDep,
+    scan_queries: ScanQueryServiceDep,
     search: Annotated[SearchRange, Depends(get_search_range)],
     background: BackgroundTasks,
 ) -> IndexJobRunRead:
     # Checked here, as nobody sees an error raised in the background.
-    ensure_scan_configured(settings)
+    await _ensure_can_scan(settings, scan_queries, search)
     await service.ensure_no_scan_running()
     # Runs after the response is sent. Vercel keeps the function alive until it ends, within
     # `maxDuration`, just as for a scheduled scan.
@@ -154,10 +173,12 @@ async def start_index_job(
         status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
     },
 )
-async def get_scan_options(settings: SettingsDep, response: Response) -> ScanOptionsRead:
+async def get_scan_options(
+    settings: SettingsDep, scan_queries: ScanQueryServiceDep, response: Response
+) -> ScanOptionsRead:
     response.headers["Cache-Control"] = "no-store"
     return ScanOptionsRead(
-        queries=settings.github_scan_queries,
+        queries=await scan_queries.list_enabled(),
         default_pages=settings.github_search_max_pages,
         max_pages=MAX_PAGES,
         default_page_size=DEFAULT_SEARCH_PAGE_SIZE,

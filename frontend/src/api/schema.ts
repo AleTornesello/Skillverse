@@ -1247,7 +1247,7 @@ export interface components {
          */
         ScanOptionsRead: {
             /** Queries */
-            queries: string[];
+            queries: components["schemas"]["ScanQueryRead"][];
             /** Default Pages */
             default_pages: number;
             /** Max Pages */
@@ -1307,7 +1307,7 @@ export interface components {
          */
         SearchParams: {
             /** Queries */
-            queries: number[] | null;
+            queries: string[] | null;
             /** Start Page */
             start_page: number | null;
             /** Pages */
@@ -2187,8 +2187,8 @@ export interface operations {
                 pages?: number | null;
                 /** @description Results per page. Default: 50 */
                 page_size?: number | null;
-                /** @description Indexes of the queries to search, from 0, in the order of `GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them */
-                queries?: number[] | null;
+                /** @description Ids of the enabled scan queries to search. Repeat it to pick several. Default: all of them */
+                queries?: string[] | null;
             };
             header?: {
                 authorization?: string | null;
@@ -2254,8 +2254,8 @@ export interface operations {
                 pages?: number | null;
                 /** @description Results per page. Default: 50 */
                 page_size?: number | null;
-                /** @description Indexes of the queries to search, from 0, in the order of `GITHUB_SCAN_QUERIES`. Repeat it to pick several. Default: all of them */
-                queries?: number[] | null;
+                /** @description Ids of the enabled scan queries to search. Repeat it to pick several. Default: all of them */
+                queries?: string[] | null;
             };
             header?: never;
             path?: never;

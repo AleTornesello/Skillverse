@@ -16,12 +16,15 @@ from app.models.catalog import ItemKind
 from app.models.index_job import IndexJobStatus
 from app.repositories.index_jobs import IndexJobRepository
 from app.repositories.items import ItemRepository
+from app.repositories.scan_queries import ScanQueryRepository
 from app.repositories.source_repositories import SourceRepositoryRepository
 from app.services.indexer import DEFAULT_SEARCH_PAGE_SIZE, IndexerOptions, IndexerService
 
 # Half of the 900 calls a minute GitHub allows, so that a scan started by hand while the scheduled
 # one runs, or downloads, still fit.
 _MIN_REQUEST_INTERVAL_SECONDS = 60 / 450
+
+NO_QUERY_MESSAGE = "No scan query is enabled. Add or enable one in the admin page"
 
 
 @dataclass(frozen=True)
@@ -32,8 +35,8 @@ class SearchRange:
     start_page: int | None = None
     pages: int | None = None
     page_size: int | None = None
-    # Indexes in `GITHUB_SCAN_QUERIES` of the queries to search.
-    queries: frozenset[int] | None = None
+    # Ids of the queries to search. `None`: every enabled one.
+    queries: frozenset[str] | None = None
 
 
 def ensure_scan_configured(settings: Settings) -> str:
@@ -53,6 +56,16 @@ async def run_scan(
     search: SearchRange = SearchRange(),
 ) -> IndexJobStatus:
     token = ensure_scan_configured(settings)
+    queries = await ScanQueryRepository(db).list_all()
+    searched = [
+        query.query
+        for query in queries
+        if query.enabled and (search.queries is None or query.id in search.queries)
+    ]
+    if not searched:
+        # Also keeps a scan without any query from deleting the whole catalog, as no item would
+        # match.
+        raise ScanNotConfiguredError(NO_QUERY_MESSAGE)
     http = GitHubClient.create_http_client(settings.github_api_url, token)
     try:
         indexer = IndexerService(
@@ -66,20 +79,14 @@ async def run_scan(
             repositories=SourceRepositoryRepository(db),
             jobs=IndexJobRepository(db),
             options=IndexerOptions(
-                queries=settings.github_scan_queries,
+                queries=[query.query for query in queries],
                 search_max_pages=search.pages or settings.github_search_max_pages,
                 max_repositories=settings.github_max_repositories_per_scan,
                 max_file_bytes=settings.github_max_file_bytes,
                 time_budget_seconds=settings.github_scan_time_budget_seconds,
                 search_page_size=search.page_size or DEFAULT_SEARCH_PAGE_SIZE,
                 search_start_page=search.start_page,
-                search_queries=None
-                if search.queries is None
-                else [
-                    query
-                    for index, query in enumerate(settings.github_scan_queries)
-                    if index in search.queries
-                ],
+                search_queries=None if len(searched) == len(queries) else searched,
             ),
         )
         return await indexer.run(force=force)

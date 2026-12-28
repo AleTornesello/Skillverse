@@ -101,6 +101,15 @@ class IndexJobRepository:
         jobs = [_detail(document) async for document in cursor]
         return jobs, await self._collection.count_documents({})
 
+    async def name_picked_queries(self) -> int:
+        """Replace the indexes that older jobs hold in `search_params.queries` with the text of
+        the queries they searched. Returns how many jobs changed."""
+        result = await self._collection.update_many(
+            {"search_params.queries": {"$type": "number"}},
+            [{"$set": {"search_params.queries": "$queries"}}],
+        )
+        return result.modified_count
+
     async def find_last_progress(self) -> ScanProgress:
         """Where the most recently finished job stopped (the start, if there is none)."""
         finished = [s.value for s in IndexJobStatus if s is not IndexJobStatus.RUNNING]

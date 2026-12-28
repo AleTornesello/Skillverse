@@ -29,6 +29,9 @@ class ScanQueryService:
         queries, total = await self._queries.list_page(skip=(page - 1) * page_size, limit=page_size)
         return Page(items=queries, total=total, page=page, page_size=page_size)
 
+    async def list_enabled(self) -> list[ScanQueryRead]:
+        return [query for query in await self._queries.list_all() if query.enabled]
+
     async def create(self, data: ScanQueryCreate) -> ScanQueryRead:
         now = self._now()
         return await self._queries.create(

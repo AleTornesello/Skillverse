@@ -423,7 +423,7 @@ async def test_last_finished_index_job_skips_failed_and_running(
 async def test_index_jobs_are_listed_newest_first(db: AsyncDatabase[MongoDocument]) -> None:
     jobs = IndexJobRepository(db)
     assert await jobs.list_newest(skip=0, limit=10) == ([], 0)
-    params = SearchParams(queries=[0], start_page=None, pages=2, page_size=50)
+    params = SearchParams(queries=["filename:SKILL.md"], start_page=None, pages=2, page_size=50)
     ids = [
         await jobs.create(
             IndexJobDocument(
@@ -954,3 +954,23 @@ async def test_scan_query_migration_stores_the_default_queries(
         "filename:SKILL.md",
         "path:.github/workflows extension:md",
     ]
+
+
+async def test_migration_names_the_queries_of_past_scans(db: AsyncDatabase[MongoDocument]) -> None:
+    await db["index_jobs"].insert_many(
+        [
+            {"_id": 1, "queries": ["q0", "q2"], "search_params": {"queries": [0, 2], "pages": 2}},
+            {"_id": 2, "queries": ["q0", "q1"], "search_params": {"queries": None, "pages": 2}},
+            {"_id": 3, "queries": ["q0"]},
+        ]
+    )
+    migration = _load_migration("0012_name_queries_in_scan_parameters")
+
+    for _ in range(2):
+        await migration.migrate(db)
+        stored = [job async for job in db["index_jobs"].find(sort=[("_id", 1)])]
+        assert [job.get("search_params") for job in stored] == [
+            {"queries": ["q0", "q2"], "pages": 2},
+            {"queries": None, "pages": 2},
+            None,
+        ]

@@ -19,6 +19,8 @@ class Permission(StrEnum):
     INDEX_JOBS_READ = "index-jobs:read"
     # Start a scan by hand. It spends the GitHub rate limit shared with the scheduled ones.
     INDEX_JOBS_RUN = "index-jobs:run"
+    # Choose what scans search for. Removing a query also removes what only it found.
+    SCAN_QUERIES_MANAGE = "scan-queries:manage"
 
 
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {

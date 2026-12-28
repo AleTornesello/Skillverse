@@ -9,7 +9,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
-from app.core.errors import ConflictError, UsernameTakenError
+from app.core.errors import ConflictError, ScanQueryExistsError, UsernameTakenError
 from app.core.permissions import Role
 from app.models.auth import SessionDocument, UserDocument
 from app.models.catalog import (
@@ -35,6 +35,7 @@ from app.models.index_job import (
     ScanProgress,
 )
 from app.models.reports import ReportDocument, ReportRead
+from app.models.scan_queries import ScanQueryDocument, ScanQueryRead
 from app.models.stats import RepositoryStats
 from app.repositories.items import (
     CategoryCount,
@@ -619,6 +620,47 @@ class FakeReportRepository:
                 self.documents[index] = document.model_copy(update={"read_at": read_at})
                 return True
         return False
+
+
+class FakeScanQueryRepository:
+    def __init__(self, *queries: str) -> None:
+        self.rows = [
+            ScanQueryRead(
+                id=f"q{index}", query=query, enabled=True, created_at=_NO_DATE, updated_at=_NO_DATE
+            )
+            for index, query in enumerate(queries)
+        ]
+        self._next = len(queries)
+
+    def _check_unused(self, query: str | None, query_id: str | None = None) -> None:
+        if any(row.query == query and row.id != query_id for row in self.rows):
+            raise ScanQueryExistsError("This query already exists")
+
+    async def list_all(self) -> list[ScanQueryRead]:
+        return list(self.rows)
+
+    async def list_page(self, *, skip: int, limit: int) -> tuple[list[ScanQueryRead], int]:
+        return self.rows[skip : skip + limit], len(self.rows)
+
+    async def create(self, document: ScanQueryDocument) -> ScanQueryRead:
+        self._check_unused(document.query)
+        row = ScanQueryRead(id=f"q{self._next}", **document.model_dump())
+        self._next += 1
+        self.rows.append(row)
+        return row
+
+    async def update(self, query_id: str, fields: dict[str, Any]) -> ScanQueryRead | None:
+        for index, row in enumerate(self.rows):
+            if row.id == query_id:
+                self._check_unused(fields.get("query"), query_id)
+                self.rows[index] = row.model_copy(update=fields)
+                return self.rows[index]
+        return None
+
+    async def delete(self, query_id: str) -> bool:
+        before = len(self.rows)
+        self.rows = [row for row in self.rows if row.id != query_id]
+        return len(self.rows) < before
 
 
 class FakeRateLimitRepository:

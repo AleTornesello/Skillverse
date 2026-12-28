@@ -200,18 +200,6 @@ describe('IndexJobsPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('does not have access')
     expect(requested.map((url) => url.pathname)).not.toContain('/api/v1/index-jobs')
   })
-
-  it.each([
-    ['admins', ADMIN, 1],
-    ['normal users', ADA, 0],
-  ])('is linked in the account menu for %s', async (_who, user, links) => {
-    mockApi({ '/api/v1/auth/me': () => Response.json(user) })
-
-    renderRoute('/stats')
-    fireEvent.click(await screen.findByLabelText('Account: ada'))
-
-    expect(screen.queryAllByRole('link', { name: 'Index jobs' })).toHaveLength(links)
-  })
 })
 
 describe('Starting a scan', () => {

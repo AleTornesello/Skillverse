@@ -9,18 +9,16 @@ import { usePageMeta } from '../lib/usePageMeta'
 
 const PAGE_SIZE = 20
 
-/** Every report visitors sent, for admins. Rendered behind `RequireAuth`. */
+/** Every report visitors sent, a section of the admin page. Rendered behind `RequireAuth`. */
 export function ReportsPage() {
   usePageMeta(REPORTS_META)
   const [page, setPage] = useState(1)
   const reports = useReports({ page, pageSize: PAGE_SIZE })
 
   return (
-    <main className="page">
-      <div className="page__header">
-        <h1>Reports</h1>
-      </div>
-      <p className="page__lead">
+    <>
+      <h2 className="admin__title">Reports</h2>
+      <p className="admin__lead">
         Problems visitors reported with agents, skills and workflows, newest first.
       </p>
       <QueryState
@@ -46,6 +44,6 @@ export function ReportsPage() {
           </>
         )}
       </QueryState>
-    </main>
+    </>
   )
 }

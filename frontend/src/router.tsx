@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import { RequireAuth } from './features/auth/RequireAuth'
 import { AccountPage } from './pages/AccountPage'
+import { AdminPage } from './pages/AdminPage'
 import { IndexJobsPage } from './pages/IndexJobsPage'
 import { PrivacyPage } from './pages/PrivacyPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -34,20 +35,30 @@ export const routes = [
         ),
       },
       {
-        path: '/admin/index-jobs',
+        path: '/admin',
         element: (
-          <RequireAuth permission="index-jobs:read">
-            <IndexJobsPage />
+          <RequireAuth>
+            <AdminPage />
           </RequireAuth>
         ),
-      },
-      {
-        path: '/admin/reports',
-        element: (
-          <RequireAuth permission="reports:manage">
-            <ReportsPage />
-          </RequireAuth>
-        ),
+        children: [
+          {
+            path: 'index-jobs',
+            element: (
+              <RequireAuth permission="index-jobs:read">
+                <IndexJobsPage />
+              </RequireAuth>
+            ),
+          },
+          {
+            path: 'reports',
+            element: (
+              <RequireAuth permission="reports:manage">
+                <ReportsPage />
+              </RequireAuth>
+            ),
+          },
+        ],
       },
       { path: '/:kind', element: <CategoriesPage /> },
       { path: '/:kind/categories/:category', element: <CategoryItemsPage /> },

@@ -18,9 +18,9 @@ export function ReportCard({ report }: Readonly<{ report: ReportRead }>) {
           {!isRead && <span className="badge badge--accent">Unread</span>}
           <span className="badge">{REPORT_REASONS[report.reason].label}</span>
         </p>
-        <h2 className="report-card__title">
+        <h3 className="report-card__title">
           <Link to={repositoryUrl(item)}>{report.item_name}</Link>
-        </h2>
+        </h3>
         <p className="report-card__meta">
           {KIND_LABELS[report.kind].singular} in {report.repo_full_name} ·{' '}
           <time dateTime={report.updated_at}>{formatDateTime(new Date(report.updated_at))}</time>

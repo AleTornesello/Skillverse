@@ -11,7 +11,7 @@ import { usePageMeta } from '../lib/usePageMeta'
 
 const PAGE_SIZE = 20
 
-/** Every GitHub scan, for admins. Rendered behind `RequireAuth`. */
+/** Every GitHub scan, a section of the admin page. Rendered behind `RequireAuth`. */
 export function IndexJobsPage() {
   usePageMeta(INDEX_JOBS_META)
   const [page, setPage] = useState(1)
@@ -20,11 +20,9 @@ export function IndexJobsPage() {
   const jobs = useIndexJobs({ page, pageSize: PAGE_SIZE, startedAt })
 
   return (
-    <main className="page">
-      <div className="page__header">
-        <h1>Index jobs</h1>
-      </div>
-      <p className="page__lead">Every GitHub scan, newest first.</p>
+    <>
+      <h2 className="admin__title">Index jobs</h2>
+      <p className="admin__lead">Every GitHub scan, newest first.</p>
       {user?.permissions.includes('index-jobs:run') && (
         <StartScanSection
           onStarted={() => {
@@ -53,6 +51,6 @@ export function IndexJobsPage() {
           </>
         )}
       </QueryState>
-    </main>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { type ScanQueryRead, useUpdateScanQuery } from '../../api/scanQueries'
+import { CopyButton } from '../../components/CopyButton'
 import { EditScanQueryForm } from './EditScanQueryForm'
 import { RemoveScanQueryDialog } from './RemoveScanQueryDialog'
 import { ScanQueryError } from './ScanQueryError'
@@ -29,12 +30,18 @@ export function ScanQueryCard({ query }: Readonly<{ query: ScanQueryRead }>) {
       className={`scan-query-card surface${query.enabled ? '' : ' scan-query-card--disabled'}`}
       aria-label={query.query}
     >
-      <p className="scan-query-card__query">
-        <code>{query.query}</code>
-        <span className={`badge${query.enabled ? ' badge--accent' : ''}`}>
-          {query.enabled ? 'Enabled' : 'Disabled'}
-        </span>
-      </p>
+      <div className="scan-query-card__body">
+        <p className="scan-query-card__query">
+          <code>{query.query}</code>
+          <span className={`badge${query.enabled ? ' badge--accent' : ''}`}>
+            {query.enabled ? 'Enabled' : 'Disabled'}
+          </span>
+        </p>
+        <p className="scan-query-card__id">
+          ID <code>{query.id}</code>
+          <CopyButton text={query.id} label={`the id of ${query.query}`} />
+        </p>
+      </div>
       <div className="scan-query-card__actions">
         <button
           type="button"

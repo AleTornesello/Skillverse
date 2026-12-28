@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { UserRead } from '../api/auth'
 import type { ScanQueryRead } from '../api/scanQueries'
@@ -70,6 +70,19 @@ describe('ScanQueriesPage', () => {
 
     expect((await card(SKILLS.query)).getByText('Enabled')).toBeInTheDocument()
     expect((await card(AGENTS.query)).getByText('Disabled')).toBeInTheDocument()
+  })
+
+  it('shows the id of each query, to copy it', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    withQueries(SKILLS)
+
+    const row = await card(SKILLS.query)
+    expect(row.getByText('q0')).toBeInTheDocument()
+    fireEvent.click(row.getByRole('button', { name: /the id of filename:SKILL\.md$/ }))
+
+    expect(await row.findByRole('status')).toHaveTextContent('Copied')
+    expect(writeText).toHaveBeenCalledWith('q0')
   })
 
   it('adds a query', async () => {
